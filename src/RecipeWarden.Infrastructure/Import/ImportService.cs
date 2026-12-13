@@ -63,7 +63,7 @@ public sealed record ImportSaveResult(SaveOutcome? Outcome, bool NeedsDuplicateC
 /// </summary>
 public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptions options, SafeFetcher fetcher, RecipeService recipes,
     ImageStore images, Ai.AiParserService ai, Core.Python.IIngredientSecondOpinion secondOpinion, Core.Python.ISiteRecipeScraper siteReader,
-    SiteReaderSettings siteReaders, Measurement.FoodCatalogService foods, TimeProvider clock)
+    SiteReaderSettings siteReaders, Measurement.FoodCatalogService foods, ZipImageService zipImages, TimeProvider clock)
 {
     public static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
 
@@ -254,6 +254,23 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
         return File.Exists(path) ? path : null;
     }
 
+    /// <summary>
+    /// FR-IMP-14: the <paramref name="index"/>th image kept from this zip import (finish first, then steps), for the
+    /// review page; Editors only. Null for any other job or index.
+    /// </summary>
+    public async Task<string?> ZipImagePathAsync(int jobId, int index, CancellationToken cancellationToken = default)
+    {
+        var job = await db.ImportJobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == jobId, cancellationToken).ConfigureAwait(false);
+        if (job is null || job.SourceKind != ImportSourceKind.Zip || !IsBatchId(job.BatchId) || Parsed(job).ZipImages is not { } kept
+            || index < 0 || index >= kept.All.Count || !RecipeZipRules.IsStoredName(kept.All[index]))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(data.ImportsDirectory, job.BatchId, kept.All[index]);
+        return File.Exists(path) ? path : null;
+    }
+
     private static string PhotoFile(int index, string extension) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"photo-{index}.{extension}");
 
@@ -294,7 +311,11 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             : read;
     }
 
-    /// <summary>FR-IMP-04, FR-IMP-05, W4: several files in one go; every file is validated (SEC-50, SEC-51).</summary>
+    /// <summary>
+    /// FR-IMP-04, FR-IMP-05, W4: several files in one go; every file is validated (SEC-50, SEC-51). FR-IMP-14 (ADR 0063):
+    /// a recipe .zip counts as one file; each recipe file in it is read like an uploaded one, and the images it names
+    /// are kept in the batch folder for the review page (BR-137).
+    /// </summary>
     public async Task<ImportStart> StartFilesAsync(IReadOnlyList<ImportFile> files, string userId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -308,8 +329,11 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             return ImportStart.Fail(TooManyFiles);
         }
 
+        var batchId = NewId();
+        var folder = Path.Combine(data.ImportsDirectory, batchId);
         var problems = new List<FileProblem>();
-        var read = new List<(byte[] Raw, IReadOnlyList<ImportedRecipe> Recipes, string Name, UploadKind Kind)>();
+        var read = new List<(byte[] Raw, IReadOnlyList<ImportedRecipe> Recipes, string Name, ImportSourceKind Kind)>();
+        var imageNumber = 0;
         foreach (var file in files)
         {
             var name = string.IsNullOrWhiteSpace(file.FileName) ? "(no name)" : Path.GetFileName(file.FileName);
@@ -317,6 +341,14 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             if (upload is null)
             {
                 problems.Add(new FileProblem(name, error!));
+                continue;
+            }
+
+            if (upload.Kind == UploadKind.Zip)
+            {
+                var zipped = await ReadZipAsync(upload, folder, () => imageNumber++, cancellationToken).ConfigureAwait(false);
+                problems.AddRange(zipped.Problems);
+                read.AddRange(zipped.Documents.Select(d => (d.Raw, d.Recipes, d.Name, ImportSourceKind.Zip)));
                 continue;
             }
 
@@ -330,31 +362,99 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
                 continue;
             }
 
-            read.Add((upload.Bytes, result.Recipes, upload.FileName, upload.Kind));
-        }
-
-        if (read.Count == 0)
-        {
-            return new ImportStart(null, [], problems.Count == 1 ? problems[0].Error : NothingInFiles, false, problems);
-        }
-
-        var batchId = NewId();
-        var jobs = new List<int>();
-        for (var i = 0; i < read.Count; i++)
-        {
-            var kind = read[i].Kind switch
+            var kind = upload.Kind switch
             {
                 UploadKind.Docx => ImportSourceKind.Docx,
                 UploadKind.Pdf => ImportSourceKind.Pdf,
                 UploadKind.Text => ImportSourceKind.Text,
                 _ => ImportSourceKind.Markdown,
             };
-            var made = await CreateBatchAsync(kind, read[i].Name, [(read[i].Raw, read[i].Recipes)], false, userId, cancellationToken, batchId, i)
+            read.Add((upload.Bytes, result.Recipes, upload.FileName, kind));
+        }
+
+        if (read.Count == 0)
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+
+            return new ImportStart(null, [], problems.Count == 1 ? problems[0].Error : NothingInFiles, false, problems);
+        }
+
+        var jobs = new List<int>();
+        for (var i = 0; i < read.Count; i++)
+        {
+            var made = await CreateBatchAsync(read[i].Kind, read[i].Name, [(read[i].Raw, read[i].Recipes)], false, userId, cancellationToken, batchId, i)
                 .ConfigureAwait(false);
             jobs.AddRange(made.Jobs);
         }
 
         return new ImportStart(batchId, jobs, null, false, problems);
+    }
+
+    /// <summary>
+    /// FR-IMP-14, BR-137, ADR 0063: the recipe files in a validated zip, each read with the file readers (and the AI
+    /// parser when that applies, FR-IMP-09), with the images each recipe names kept in <paramref name="folder"/>. A zip
+    /// with no recipe files, or more than <see cref="RecipeZipRules.MaxRecipes"/> recipes, gives one problem and nothing.
+    /// Each source is named "<c>export.zip/soup/soup.md</c>" so its raw text can be re-parsed later.
+    /// </summary>
+    private async Task<(List<(byte[] Raw, IReadOnlyList<ImportedRecipe> Recipes, string Name)> Documents, List<FileProblem> Problems)> ReadZipAsync(
+        ValidatedUpload upload, string folder, Func<int> next, CancellationToken ct)
+    {
+        var documents = new List<(byte[] Raw, IReadOnlyList<ImportedRecipe> Recipes, string Name)>();
+        var problems = new List<FileProblem>();
+        var (zip, error) = RecipeZip.Open(upload.Bytes);
+        if (zip is null)
+        {
+            problems.Add(new FileProblem(upload.FileName, error!));
+            return (documents, problems);
+        }
+
+        using (zip)
+        {
+            var (files, unreadable) = zip.ReadDocuments();
+            problems.AddRange(unreadable.Select(u => new FileProblem(upload.FileName + "/" + u.Path, u.Error)));
+            var parsed = new List<(ZipDocument Document, IReadOnlyList<ImportedRecipe> Recipes)>();
+            foreach (var document in files)
+            {
+                var docName = Path.GetFileName(document.Path);
+                var bytes = document.Bytes;
+                var result = await WithAiAsync(ImportReader.ReadFile(document.Kind, bytes, docName), () => ImportPlainText.From(bytes, docName), null, ct)
+                    .ConfigureAwait(false);
+                if (result.Error is not null)
+                {
+                    problems.Add(new FileProblem(upload.FileName + "/" + document.Path, result.Error));
+                    continue;
+                }
+
+                parsed.Add((document, result.Recipes));
+            }
+
+            if (files.Count == 0 && unreadable.Count == 0)
+            {
+                problems.Add(new FileProblem(upload.FileName, RecipeZipRules.NoDocuments));
+                return (documents, problems);
+            }
+
+            if (parsed.Sum(p => p.Recipes.Count) > RecipeZipRules.MaxRecipes)
+            {
+                return ([], [new FileProblem(upload.FileName, RecipeZipRules.TooManyRecipes)]);
+            }
+
+            foreach (var (document, recipes) in parsed)
+            {
+                var kept = new List<ImportedRecipe>();
+                foreach (var recipe in recipes)
+                {
+                    kept.Add(await ZipImageService.KeepAsync(zip, document.Path, recipe, folder, next, ct).ConfigureAwait(false));
+                }
+
+                documents.Add((document.Bytes, kept, upload.FileName + "/" + document.Path));
+            }
+        }
+
+        return (documents, problems);
     }
 
     /// <summary>
@@ -457,6 +557,7 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             SourceName = before.SourceName ?? picked.SourceName,
             SourceAuthor = before.SourceAuthor ?? picked.SourceAuthor,
             ImageUrl = before.ImageUrl ?? picked.ImageUrl,
+            ZipImages = before.ZipImages,
         };
         job.ParsedJson = JsonSerializer.Serialize(recipe, Json);
         job.WarningsJson = JsonSerializer.Serialize(await WarningsAsync(recipe, cancellationToken).ConfigureAwait(false), Json);
@@ -661,6 +762,13 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             imageWarning = await CopyImageAsync(outcome.Id, imageUrl, userId, cancellationToken).ConfigureAwait(false);
         }
 
+        // FR-IMP-14, BR-137: the zip's images, placed by step text after the Editor's changes.
+        if (job.SourceKind == ImportSourceKind.Zip && job.KeepPhotos && parsed.ZipImages is { } kept && IsBatchId(job.BatchId))
+        {
+            imageWarning = await zipImages.ApplyAsync(outcome.Id, kept, Path.Combine(data.ImportsDirectory, job.BatchId),
+                ZipImageService.StepCount(parsed.Steps), userId, cancellationToken).ConfigureAwait(false);
+        }
+
         return new ImportSaveResult(outcome, false, imageWarning);
     }
 
@@ -784,6 +892,23 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
 
         db.ImportJobs.RemoveRange(old);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // FR-IMP-14: a zip read on Import AI response keeps its images in a batch folder with no job; it goes after 30 days too.
+        if (Directory.Exists(data.ImportsDirectory))
+        {
+            var live = (await db.ImportJobs.AsNoTracking().Select(j => j.BatchId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var dir in Directory.EnumerateDirectories(data.ImportsDirectory))
+            {
+                var name = Path.GetFileName(dir);
+                var made = ZipImageService.ManifestCreatedAt(dir) ?? new DateTimeOffset(Directory.GetLastWriteTimeUtc(dir), TimeSpan.Zero);
+                if (IsBatchId(name) && !live.Contains(name) && made < cutoff)
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+            }
+        }
+
         return old.Count;
     }
 
@@ -855,6 +980,9 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
                     CreatedAt = now,
                     UpdatedAt = now,
                     ParsedByAi = recipe.Remarks.Contains(AiParserRules.AiParsedNotice),
+
+                    // FR-IMP-14: "Save the images from the zip with the recipe" starts ticked when there are any.
+                    KeepPhotos = recipe.ZipImages is not null,
                 };
                 db.ImportJobs.Add(job);
                 jobs.Add(job);

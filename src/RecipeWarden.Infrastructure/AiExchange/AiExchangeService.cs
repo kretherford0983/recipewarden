@@ -1,7 +1,11 @@
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RecipeWarden.Core.AiExchange;
+using RecipeWarden.Core.Import;
 using RecipeWarden.Core.Recipes;
 using RecipeWarden.Infrastructure.Data;
+using RecipeWarden.Infrastructure.Import;
 using RecipeWarden.Infrastructure.Kitchen;
 using RecipeWarden.Infrastructure.Recipes;
 
@@ -17,6 +21,21 @@ public sealed record AiReviewItem(AiReplyBlock Block, RecipeForEdit? Original, I
     public bool CanSave => Original is not null && Problems.Count == 0;
 }
 
+/// <summary>
+/// FR-IMP-14: a zip read on Import AI response — its recipe files joined as the reply text, and the id of the batch
+/// folder holding the images each block names (null when it names none). <see cref="Error"/> when nothing could be used.
+/// </summary>
+public sealed record AiZipRead(string? Reply, string? ZipId, string? Error);
+
+/// <summary>A saved block, with a warning when some of the zip's images could not be saved or placed.</summary>
+public sealed record AiSaveResult(SaveOutcome Outcome, string? ImageWarning);
+
+/// <summary>What the batch folder of an AI-response zip records for one block (ADR 0063).</summary>
+public sealed record AiZipBlock(RecipeImageRefs? Images, int Steps);
+
+/// <summary>The batch folder's manifest: when it was made (for the 30-day purge, FR-IMP-08) and each block's images.</summary>
+public sealed record AiZipManifest(DateTimeOffset CreatedAt, IReadOnlyList<AiZipBlock> Blocks);
+
 /// <summary>How a reviewed block is saved (BR-93: a variant unless an editor chooses to replace the original).</summary>
 public enum AiSaveMode
 {
@@ -29,8 +48,10 @@ public enum AiSaveMode
 /// gathers recipes for an export and turns a pasted reply into a reviewed variant (or, if chosen, an update).
 /// </summary>
 public sealed class AiExchangeService(AppDbContext db, RecipeService recipes, RecipeExporter exporter, KitchenService kitchen,
-    TimeProvider clock)
+    DataOptions data, ZipImageService zipImages, TimeProvider clock)
 {
+    public const string ReplyTooLong = "The reply is too long (512 KB at most).";
+
     public const string NoRecipe = "No recipe on this site matches this block (its slug is missing or unknown). Open Import AI response from the recipe's page.";
     public const string Changed = "The original recipe changed since this review. Review the reply again.";
 
@@ -105,7 +126,145 @@ public sealed class AiExchangeService(AppDbContext db, RecipeService recipes, Re
     /// editor reviewed (BR-06).
     /// </summary>
     public async Task<SaveOutcome> SaveAsync(string? reply, int blockIndex, string? parentSlug, AiSaveMode mode, bool publish,
-        int expectedVersion, string userId, bool isAdmin, CancellationToken cancellationToken = default)
+        int expectedVersion, string userId, bool isAdmin, CancellationToken cancellationToken = default) =>
+        (await SaveAsync(reply, blockIndex, parentSlug, mode, publish, expectedVersion, userId, isAdmin, null, false, cancellationToken)
+            .ConfigureAwait(false)).Outcome;
+
+    /// <summary>
+    /// As above; FR-IMP-14: when the reply came from a zip (<paramref name="zipId"/>) and <paramref name="keepImages"/>
+    /// is ticked, the block's images become the saved recipe's finish and step images.
+    /// </summary>
+    public async Task<AiSaveResult> SaveAsync(string? reply, int blockIndex, string? parentSlug, AiSaveMode mode, bool publish,
+        int expectedVersion, string userId, bool isAdmin, string? zipId, bool keepImages, CancellationToken cancellationToken = default)
+    {
+        var outcome = await SaveBlockAsync(reply, blockIndex, parentSlug, mode, publish, expectedVersion, userId, isAdmin, cancellationToken)
+            .ConfigureAwait(false);
+        if (outcome.Status != SaveStatus.Saved || !keepImages || (await ZipBlocksAsync(zipId, cancellationToken).ConfigureAwait(false)) is not { } blocks
+            || blockIndex >= blocks.Count || blocks[blockIndex].Images is not { } kept)
+        {
+            return new AiSaveResult(outcome, null);
+        }
+
+        var warning = await zipImages.ApplyAsync(outcome.Id, kept, Path.Combine(data.ImportsDirectory, zipId!), blocks[blockIndex].Steps, userId,
+            cancellationToken).ConfigureAwait(false);
+        return new AiSaveResult(outcome, warning);
+    }
+
+    /// <summary>
+    /// FR-IMP-14, BR-137, ADR 0063: reads a validated recipe .zip for review. Its recipe files are joined as the reply
+    /// (each read by the normal reader), and the images each block names are kept in a new batch folder under the
+    /// imports directory (removed after 30 days, FR-IMP-08). The folder's random id goes back with the form; nothing in
+    /// the request names a path.
+    /// </summary>
+    public async Task<AiZipRead> ReadZipAsync(ValidatedUpload upload, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(upload);
+        var (zip, error) = RecipeZip.Open(upload.Bytes);
+        if (zip is null)
+        {
+            return new AiZipRead(null, null, error);
+        }
+
+        using (zip)
+        {
+            var (documents, _) = zip.ReadDocuments();
+            if (documents.Count == 0)
+            {
+                return new AiZipRead(null, null, RecipeZipRules.NoDocuments);
+            }
+
+            var texts = documents.Select(d => Encoding.UTF8.GetString(d.Bytes).TrimStart('\uFEFF')).ToList();
+            var reply = string.Join("\n\n", texts);
+            if (reply.Length > AiReplyReader.MaxReplyLength)
+            {
+                return new AiZipRead(null, null, ReplyTooLong);
+            }
+
+            var perDocument = texts.Select(AiReplyReader.Read).ToList();
+            if (perDocument.Sum(b => b.Count) > RecipeZipRules.MaxRecipes)
+            {
+                return new AiZipRead(null, null, RecipeZipRules.TooManyRecipes);
+            }
+
+            // The joined reply must give the same blocks, in order, or the images could land on the wrong recipe.
+            if (AiReplyReader.Read(reply).Count != perDocument.Sum(b => b.Count))
+            {
+                return new AiZipRead(reply, null, null);
+            }
+
+            var id = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var folder = Path.Combine(data.ImportsDirectory, id);
+            var number = 0;
+            var blocks = new List<AiZipBlock>();
+            for (var d = 0; d < documents.Count; d++)
+            {
+                foreach (var block in perDocument[d])
+                {
+                    if (block.Recipe is not { } recipe)
+                    {
+                        blocks.Add(new AiZipBlock(null, 0));
+                        continue;
+                    }
+
+                    var kept = await ZipImageService.KeepAsync(zip, documents[d].Path, recipe, folder, () => number++, cancellationToken).ConfigureAwait(false);
+                    blocks.Add(new AiZipBlock(kept.ZipImages, ZipImageService.StepCount(recipe.Steps)));
+                }
+            }
+
+            if (blocks.All(b => b.Images is null))
+            {
+                return new AiZipRead(reply, null, null);
+            }
+
+            await File.WriteAllTextAsync(Path.Combine(folder, ZipImageService.ManifestName), JsonSerializer.Serialize(new AiZipManifest(clock.GetUtcNow(), blocks)),
+                cancellationToken).ConfigureAwait(false);
+            return new AiZipRead(reply, id, null);
+        }
+    }
+
+    /// <summary>FR-IMP-14: what an AI-response zip kept for each block; null for an unknown or invalid id.</summary>
+    public async Task<IReadOnlyList<AiZipBlock>?> ZipBlocksAsync(string? zipId, CancellationToken cancellationToken = default)
+    {
+        if (!Media.ImageStore.IsId(zipId))
+        {
+            return null;
+        }
+
+        var manifest = Path.Combine(data.ImportsDirectory, zipId!, ZipImageService.ManifestName);
+        if (!File.Exists(manifest))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<AiZipManifest>(await File.ReadAllTextAsync(manifest, cancellationToken).ConfigureAwait(false))?.Blocks;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// FR-IMP-14: the <paramref name="index"/>th image an AI-response zip kept for a block (finish first), for the review
+    /// page; null for anything else.
+    /// </summary>
+    public async Task<string?> ZipImagePathAsync(string? zipId, int block, int index, CancellationToken cancellationToken = default)
+    {
+        var blocks = await ZipBlocksAsync(zipId, cancellationToken).ConfigureAwait(false);
+        if (blocks is null || block < 0 || block >= blocks.Count || blocks[block].Images is not { } kept || index < 0 || index >= kept.All.Count
+            || !RecipeZipRules.IsStoredName(kept.All[index]))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(data.ImportsDirectory, zipId!, kept.All[index]);
+        return File.Exists(path) ? path : null;
+    }
+
+    private async Task<SaveOutcome> SaveBlockAsync(string? reply, int blockIndex, string? parentSlug, AiSaveMode mode, bool publish,
+        int expectedVersion, string userId, bool isAdmin, CancellationToken cancellationToken)
     {
         var items = await ReviewAsync(reply, parentSlug, cancellationToken).ConfigureAwait(false);
         if (blockIndex < 0 || blockIndex >= items.Count || !items[blockIndex].CanSave)

@@ -63,11 +63,12 @@
 
 <section aria-labelledby="file-heading" class="import-box">
     <h2 id="file-heading">From files</h2>
-    <p class="hint">Markdown (.md), text (.txt), Word (.docx) or text PDF, up to @UploadRules.MaxFilesPerImport files of 20 MB each. A file with several recipes becomes several drafts to review.</p>
+    <p class="hint">Markdown (.md), text (.txt), Word (.docx) or text PDF, up to @UploadRules.MaxFilesPerImport files of 20 MB each. A file with several recipes becomes several drafts to review.
+        A RecipeWarden export (.zip, up to 50 MB and @RecipeWarden.Core.Import.RecipeZipRules.MaxRecipes recipes) brings its finish and step images too.</p>
     <form method="post" action="/manage/import?handler=Files" enctype="multipart/form-data" asp-antiforgery="true" data-progress="Reading the files…">
         <div class="field">
             <label for="files">Files</label>
-            <input id="files" name="files" type="file" multiple required accept=".md,.markdown,.txt,.docx,.pdf" data-max-bytes="@UploadRules.MaxDocumentBytes">
+            <input id="files" name="files" type="file" multiple required accept=".md,.markdown,.txt,.docx,.pdf,.zip" data-max-bytes="@UploadRules.MaxDocumentBytes" data-zip-max-bytes="@UploadRules.MaxZipBytes">
         </div>
         <button type="submit">Import files</button>
         <span class="progress" role="status" aria-live="polite" hidden></span>

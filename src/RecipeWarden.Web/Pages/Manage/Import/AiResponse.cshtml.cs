@@ -16,13 +16,20 @@ namespace RecipeWarden.Web.Pages.Manage.Import;
 /// </summary>
 public sealed class AiResponseModel(AiExchangeService ai, Permissions permissions) : PageModel
 {
-    public const string BadFile = "Upload the reply as a .md or .txt file.";
+    public const string BadFile = "Upload the reply as a .md or .txt file, or a recipe export .zip.";
 
     [BindProperty(SupportsGet = true, Name = "parent")]
     public string? Parent { get; set; }
 
     [BindProperty(Name = "reply")]
     public string? Reply { get; set; }
+
+    /// <summary>FR-IMP-14: the batch folder of an uploaded zip's images (a random id; never a path).</summary>
+    [BindProperty(Name = "zip")]
+    public string? ZipId { get; set; }
+
+    /// <summary>FR-IMP-14: what the zip kept for each block, to show and save its images.</summary>
+    public IReadOnlyList<AiZipBlock>? ZipBlocks { get; private set; }
 
     public IReadOnlyList<AiReviewItem>? Items { get; private set; }
     public string? Error { get; private set; }
@@ -38,13 +45,29 @@ public sealed class AiResponseModel(AiExchangeService ai, Permissions permission
         {
             await using var stream = file.OpenReadStream();
             var (upload, error) = await UploadValidator.ReadDocumentAsync(stream, file.FileName, file.Length, cancellationToken);
-            if (upload is null || upload.Kind is not (UploadKind.Markdown or UploadKind.Text))
+            if (upload is null || upload.Kind is not (UploadKind.Markdown or UploadKind.Text or UploadKind.Zip))
             {
                 Error = error ?? BadFile;
                 return Page();
             }
 
-            Reply = System.Text.Encoding.UTF8.GetString(upload.Bytes);
+            ZipId = null;
+            if (upload.Kind == UploadKind.Zip)
+            {
+                var zipped = await ai.ReadZipAsync(upload, cancellationToken);
+                if (zipped.Error is not null)
+                {
+                    Error = zipped.Error;
+                    return Page();
+                }
+
+                Reply = zipped.Reply;
+                ZipId = zipped.ZipId;
+            }
+            else
+            {
+                Reply = System.Text.Encoding.UTF8.GetString(upload.Bytes);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(Reply))
@@ -60,6 +83,7 @@ public sealed class AiResponseModel(AiExchangeService ai, Permissions permission
         }
 
         Items = await ai.ReviewAsync(Reply, Parent, cancellationToken);
+        await LoadZipAsync(cancellationToken);
         if (Items.Count == 0)
         {
             Error = AiReplyReader.NoBlock;
@@ -68,19 +92,21 @@ public sealed class AiResponseModel(AiExchangeService ai, Permissions permission
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(int block, int version, string? mode, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostSaveAsync(int block, int version, string? mode, bool keepImages, CancellationToken cancellationToken)
     {
         Parent = SafeParent(Parent);
         var saveMode = mode == "replace" ? AiSaveMode.Replace : AiSaveMode.Variant;
         var publish = mode is "publish" or "replace";
-        var outcome = await ai.SaveAsync(Reply, block, Parent, saveMode, publish, version, Permissions.UserId(User),
-            await permissions.IsAdminAsync(User), cancellationToken);
+        var saved = await ai.SaveAsync(Reply, block, Parent, saveMode, publish, version, Permissions.UserId(User),
+            await permissions.IsAdminAsync(User), ZipId, keepImages, cancellationToken);
+        var outcome = saved.Outcome;
+        var image = saved.ImageWarning is null ? string.Empty : "image=zip";
         switch (outcome.Status)
         {
             case SaveStatus.Saved:
                 return outcome.RecipeStatus == RecipeStatus.Published
-                    ? Redirect("/recipes/" + outcome.Slug)
-                    : Redirect($"/manage/recipes/{outcome.Id}/edit?saved=draft");
+                    ? Redirect("/recipes/" + outcome.Slug + (image.Length > 0 ? "?" + image : string.Empty))
+                    : Redirect($"/manage/recipes/{outcome.Id}/edit?saved=draft" + (image.Length > 0 ? "&" + image : string.Empty));
             case SaveStatus.Conflict:
                 Error = AiExchangeService.Changed;
                 break;
@@ -93,6 +119,20 @@ public sealed class AiResponseModel(AiExchangeService ai, Permissions permission
         }
 
         Items = await ai.ReviewAsync(Reply, Parent, cancellationToken);
+        await LoadZipAsync(cancellationToken);
         return Page();
+    }
+
+    /// <summary>FR-IMP-14: an image the uploaded zip kept for a block, for Editors only (the /Manage folder).</summary>
+    public async Task<IActionResult> OnGetZipImageAsync(string? zip, int block, int n, CancellationToken cancellationToken) =>
+        await ai.ZipImagePathAsync(zip, block, n, cancellationToken) is { } path ? PhysicalFile(path, "image/webp") : NotFound();
+
+    private async Task LoadZipAsync(CancellationToken cancellationToken)
+    {
+        ZipBlocks = await ai.ZipBlocksAsync(ZipId, cancellationToken);
+        if (ZipBlocks is null)
+        {
+            ZipId = null;
+        }
     }
 }

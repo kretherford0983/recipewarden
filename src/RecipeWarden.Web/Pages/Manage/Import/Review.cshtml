@@ -66,6 +66,27 @@
     </section>
 }
 
+@if (Model.ZipImages is { IsEmpty: false } zipImages)
+{
+    @* FR-IMP-14, BR-137: the images found in the zip; saved with the recipe when the box below is ticked. *@
+    <section class="import-photos" aria-labelledby="zip-images-heading">
+        <h2 id="zip-images-heading">Images from the zip</h2>
+        <ol class="photo-strip">
+            @{ var n = 0; }
+            @if (zipImages.Finish is not null)
+            {
+                var src = $"/manage/import/{review.JobId}/review?handler=ZipImage&n={n++}";
+                <li><a href="@src" target="_blank" rel="noopener"><img src="@src" alt="Finished dish" loading="lazy"></a><span class="hint">Finished dish</span></li>
+            }
+            @foreach (var step in zipImages.Steps)
+            {
+                var src = $"/manage/import/{review.JobId}/review?handler=ZipImage&n={n++}";
+                <li><a href="@src" target="_blank" rel="noopener"><img src="@src" alt="Step @(step.Index + 1)" loading="lazy"></a><span class="hint">Step @(step.Index + 1)</span></li>
+            }
+        </ol>
+    </section>
+}
+
 @if (Model.AiFields.Count > 0)
 {
     <div class="notice ai-parsed-notice" role="note">
