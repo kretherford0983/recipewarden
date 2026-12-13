@@ -3,7 +3,13 @@
 Each release has a `## <version> — unreleased` section until it ships; the GitHub release carries the publish date.
 The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.Build.props` and adds its section.
 
-## 1.0.0 — unreleased
+## 1.1.0 — unreleased
+
+### GitHub Issues (#50)
+- Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
+  the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
+
+## 1.0.0
 
 ### Versions under one title, Makes on import, and the review bar (ADR 0062)
 - A Markdown file with one title and versions under `## ` headings (an oil and a butter wing sauce) imports as one
