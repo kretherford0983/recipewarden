@@ -31,6 +31,10 @@ internal sealed class HostFileSystem : IHostFileSystem
             File.Delete(path);
         }
     }
+
+    public string? ReadMountInfo() => new Infrastructure.Backup.ProcMountTable().ReadMountInfo();
+
+    public string RealPath(string path) => Infrastructure.Backup.RealPath.Resolve(path);
 }
 
 internal sealed class Systemctl(string executable = "systemctl") : ISystemd

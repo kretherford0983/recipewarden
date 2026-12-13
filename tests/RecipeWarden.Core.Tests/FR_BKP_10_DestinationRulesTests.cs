@@ -44,7 +44,7 @@ public sealed class FR_BKP_10_DestinationRulesTests
     [InlineData(FolderProblem.ReadOnly, null, "apply-config")]
     [InlineData(FolderProblem.ReadOnly, "Read-only file system : '/mnt/x'.", "Read-only file system : '/mnt/x'")]
     [InlineData(FolderProblem.PermissionDenied, null, "owned by the recipewarden user")]
-    [InlineData(FolderProblem.MarkerMissing, null, "not mounted or is the wrong location")]
+    [InlineData(FolderProblem.NotMounted, null, "not mounted (it is on this server's own disk). Nothing was written.")]
     [InlineData(FolderProblem.NotFound, null, "mounted")]
     [InlineData(FolderProblem.NoSpace, null, "retention")]
     [InlineData(FolderProblem.Other, "boom", "boom")]

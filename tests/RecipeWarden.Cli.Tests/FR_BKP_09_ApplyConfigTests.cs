@@ -191,4 +191,41 @@ public sealed class FR_BKP_09_ApplyConfigTests
 
         output.ToString().ShouldContain("audit: apply-config by alice: before=[/var/lib/recipewarden/backups] after=[/mnt/nas/recipewarden]");
     }
+
+    [Fact]
+    [Trait("Req", "FR-BKP-12")]
+    public async Task Each_folder_is_listed_with_its_mount_and_an_unmounted_share_is_a_warning()
+    {
+        fs.MountInfo = """
+            1 0 8:1 / / rw - ext4 /dev/sda1 rw
+            40 1 0:45 / /mnt/nas/recipewarden rw - cifs //nas.example/RecipeWardenBackups rw
+            """;
+
+        var exit = await Runner(true).RunAsync(Request(["/mnt/nas/recipewarden", "/mnt/dropped"]) with { LocalFolders = ["/srv/rw-local"] },
+            TestContext.Current.CancellationToken);
+
+        exit.ShouldBe(ApplyConfigRunner.ExitOk, error.ToString());
+        var text = output.ToString();
+        text.ShouldContain("  /mnt/nas/recipewarden: //nas.example/RecipeWardenBackups (cifs)");
+        text.ShouldContain("warning: /mnt/dropped: not mounted (it is on this server's own disk)");
+        text.ShouldContain("  /srv/rw-local: on this server's disk (Backup:LocalFolders, no mount check)");
+        var dropIn = fs.Files[BackupFoldersDropIn.FilePath];
+        dropIn.ShouldContain("ReadWritePaths=\"-/srv/rw-local\"");
+        dropIn.ShouldContain("ReadWritePaths=\"-/mnt/dropped\"");
+    }
+
+    [Fact]
+    [Trait("Req", "FR-BKP-12")]
+    public async Task Dry_run_also_lists_mounts_and_no_mount_table_prints_none()
+    {
+        fs.MountInfo = "1 0 8:1 / / rw - ext4 /dev/sda1 rw";
+        await Runner().RunAsync(Request(["/mnt/nas/recipewarden"], dryRun: true), TestContext.Current.CancellationToken);
+        output.ToString().ShouldContain("warning: /mnt/nas/recipewarden: not mounted");
+
+        var quiet = new StringWriter();
+        fs.MountInfo = null;
+        await new ApplyConfigRunner(fs, systemd, new FakeHealth(), quiet, error).RunAsync(Request(["/mnt/nas/recipewarden"], dryRun: true),
+            TestContext.Current.CancellationToken);
+        quiet.ToString().ShouldNotContain("not mounted");
+    }
 }

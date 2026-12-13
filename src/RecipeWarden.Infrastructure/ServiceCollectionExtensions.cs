@@ -86,6 +86,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AuditLog>();
         services.AddScoped<SettingsStore>();
         services.AddSingleton(BackupOptions.From(configuration));
+        services.AddSingleton<IMountTable, ProcMountTable>();
         services.AddSingleton<BackupFolders>();
         services.AddSingleton<BackupGate>();
         services.AddSingleton<MaintenanceMode>();

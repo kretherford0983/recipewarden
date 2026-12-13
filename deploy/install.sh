@@ -339,9 +339,8 @@ create_user_and_folders() {
   fi
   install -d -m 0755 "$OPT" "$OPT/releases"
   install -d -m 0750 -o root -g "$APP" "$ETC"
+  # FR-BKP-12 (#51, ADR 0064): no marker file; the app checks the mount of every added folder itself.
   install -d -m 0750 -o "$APP" -g "$APP" "$data" "$data/backups" "$LOG"
-  # FR-BKP-12: the built-in backup folder carries its mount marker like any other backup folder.
-  [[ -e $data/backups/.recipewarden-backup-target ]] || install -m 0600 -o "$APP" -g "$APP" /dev/null "$data/backups/.recipewarden-backup-target"
 }
 
 unpack_release() {

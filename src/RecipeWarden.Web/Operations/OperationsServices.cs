@@ -17,7 +17,7 @@ internal sealed partial class BackupSchedulerService(IServiceScopeFactory scopes
     {
         try
         {
-            folders.EnsureLocalMarker();
+            folders.EnsureLocal();
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().CloseInterruptedAsync(stoppingToken).ConfigureAwait(false);
         }

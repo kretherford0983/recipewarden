@@ -144,7 +144,8 @@ check "network.json allows the LAN range and the host's own bind IP" grep -q '"A
 check "backup folder added to Backup:AllowedFolders" grep -q '/srv/rw-backups' /etc/recipewarden/appsettings.Production.json
 check "systemd unit installed" grep -q 'ExecStart=/opt/recipewarden/current/web/RecipeWarden.Web' /etc/systemd/system/recipewarden.service
 check "apply-config wrote the backup drop-in" grep -q 'ReadWritePaths="-/srv/rw-backups"' /etc/systemd/system/recipewarden.service.d/backup-folders.conf
-check "FR-BKP-12: the built-in backup folder has its marker" test -f /var/lib/recipewarden/backups/.recipewarden-backup-target
+check "FR-BKP-08: the built-in backup folder exists" test -d /var/lib/recipewarden/backups
+check "FR-BKP-12 (#51): no marker file is created" test ! -e /var/lib/recipewarden/backups/.recipewarden-backup-target
 check "SEC-15: without an Admin a one-time /setup token was issued" test -f /var/lib/recipewarden/setup/token.json
 run 0 "$version" "CLI reports the package version" -- /usr/local/bin/recipewarden --version
 
