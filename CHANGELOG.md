@@ -9,6 +9,10 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
   the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
 
+### Fixed: CI security advisories (#54)
+- Microsoft ASP.NET Core, EF Core and hosting packages 10.0.15 → 10.0.16 (Identity advisories GHSA-fq9x-gv3c-8fxr,
+  GHSA-47j5-f64q-w7xc); Python worker `lxml-html-clean` 0.4.6 → 0.4.7 (CVE-2026-141555).
+
 ## 1.0.0
 
 ### Versions under one title, Makes on import, and the review bar (ADR 0062)
