@@ -9,6 +9,16 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
   the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
 
+### Backups: no more marker file (#51, ADR 0064)
+- Backup folders no longer need the hidden `.recipewarden-backup-target` file. Before every backup, Test and Health
+  check, the app asks Linux whether the folder is really on its share; if the share has dropped, the backup stops with
+  "The backup folder is not mounted" instead of writing to this server's disk (FR-BKP-12). Existing marker files are
+  ignored and can be deleted.
+- A folder that is deliberately on this server's disk goes in the new `Backup:LocalFolders` list (then
+  `sudo recipewarden apply-config`); it skips the mount check.
+- `apply-config` lists each folder's share (e.g. `//nas/backups (cifs)`) and warns when one is not mounted. The Health
+  page shows the share next to its free space, and "not mounted" instead of "could not be measured (not mounted?)".
+
 ### Import a recipe .zip with its images (#53, ADR 0063)
 - The Import page accepts a RecipeWarden export `.zip` (one recipe or a bulk export, up to 50 MB and 25 recipes).
   Each recipe opens for review with its finish and step photos, and "Save the images from the zip with the recipe"

@@ -12,6 +12,12 @@ internal interface IHostFileSystem
     void WriteAllTextAtomic(string path, string content);
 
     void Delete(string path);
+
+    /// <summary>FR-BKP-12 (#51): /proc/self/mountinfo, or null where there is none.</summary>
+    string? ReadMountInfo();
+
+    /// <summary>The path with symlinks resolved, for the mount lookup.</summary>
+    string RealPath(string path);
 }
 
 /// <summary>systemctl, invoked without a shell (SEC-24).</summary>

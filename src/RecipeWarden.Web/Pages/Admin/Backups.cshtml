@@ -51,9 +51,9 @@
         <button type="submit">Back up now</button>
         <button type="submit" formaction="/admin/backups?handler=Test">Test folder</button>
     </form>
-    <p>Only the folders in <code>Backup:AllowedFolders</code> can be used. To add a share, follow "Backup folders" in the deployment guide:
-        mount it, create the marker file <code>@BackupDestinationRules.MarkerFileName</code>, add it to the list, and run
-        <code>sudo recipewarden apply-config</code>.</p>
+    <p>Only the folders in <code>Backup:AllowedFolders</code> (and <code>Backup:LocalFolders</code>) can be used. To add a share, follow
+        "Backup folders" in the deployment guide: mount it, add it to the list, and run <code>sudo recipewarden apply-config</code>.
+        A share that is not mounted is refused, so backups never land on this server's own disk by mistake.</p>
 </section>
 
 <section aria-labelledby="key-h">

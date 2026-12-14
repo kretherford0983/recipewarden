@@ -6,11 +6,18 @@ internal sealed record ApplyConfigRequest(IReadOnlyList<string?> ConfiguredFolde
 {
     /// <summary>Write the drop-in only: no daemon-reload, no restart (installer inside a container, --no-start).</summary>
     public bool NoReload { get; init; }
+
+    /// <summary>FR-BKP-12 (#51): Backup:LocalFolders, deliberately on this server's disk (allowed, no mount check).</summary>
+    public IReadOnlyList<string?> LocalFolders { get; init; } = [];
+
+    /// <summary>The data directory; a folder on its disk is not a separate mount.</summary>
+    public string DataDirectory { get; init; } = "/";
 }
 
 /// <summary>
-/// FR-BKP-09 (BKP-SVC-001), AC-86: validate Backup:AllowedFolders, write or remove the systemd drop-in,
-/// restart, wait for health, and put the previous drop-in back if health fails.
+/// FR-BKP-09 (BKP-SVC-001), AC-86: validate Backup:AllowedFolders and Backup:LocalFolders, list each folder's mount
+/// (FR-BKP-12, #51: a warning when a share is not mounted), write or remove the systemd drop-in, restart, wait for
+/// health, and put the previous drop-in back if health fails.
 /// </summary>
 internal sealed class ApplyConfigRunner(IHostFileSystem fs, ISystemd systemd, IServiceHealthProbe health, TextWriter output, TextWriter error)
 {
@@ -28,7 +35,7 @@ internal sealed class ApplyConfigRunner(IHostFileSystem fs, ISystemd systemd, IS
         ArgumentNullException.ThrowIfNull(request);
 
         // 1. Validate without touching anything.
-        var validation = BackupFolderPolicy.Validate(request.ConfiguredFolders, fs.Probe);
+        var validation = BackupFolderPolicy.Validate(request.ConfiguredFolders.Concat(request.LocalFolders), fs.Probe);
         foreach (var w in validation.Warnings)
         {
             await output.WriteLineAsync($"warning: {w.Folder}: {w.Reason}");
@@ -44,6 +51,8 @@ internal sealed class ApplyConfigRunner(IHostFileSystem fs, ISystemd systemd, IS
             await error.WriteLineAsync("Backup:AllowedFolders is invalid. Nothing was changed.");
             return ExitInvalidConfig;
         }
+
+        await PrintMountsAsync(validation.Folders, request);
 
         var previous = fs.ReadAllTextOrNull(BackupFoldersDropIn.FilePath);
         var next = BackupFoldersDropIn.Render(validation.Folders);
@@ -120,6 +129,44 @@ internal sealed class ApplyConfigRunner(IHostFileSystem fs, ISystemd systemd, IS
         else
         {
             fs.WriteAllTextAtomic(BackupFoldersDropIn.FilePath, content);
+        }
+    }
+
+    /// <summary>
+    /// FR-BKP-12 (#51): each folder's share or disk, from the mount table; a warning (not an error, like a missing
+    /// folder) when an added folder is on this server's own disk. Nothing is printed where there is no mount table.
+    /// </summary>
+    private async Task PrintMountsAsync(IReadOnlyList<string> folders, ApplyConfigRequest request)
+    {
+        var mountInfo = fs.ReadMountInfo();
+        if (mountInfo is null)
+        {
+            return;
+        }
+
+        var local = request.LocalFolders.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => BackupFolderPolicy.Normalize(f!)).ToHashSet(StringComparer.Ordinal);
+        foreach (var folder in folders)
+        {
+            if (local.Contains(folder))
+            {
+                await output.WriteLineAsync($"  {folder}: on this server's disk (Backup:LocalFolders, no mount check)");
+                continue;
+            }
+
+            if (fs.Probe(folder) != PathKind.Directory)
+            {
+                continue; // already warned: it does not exist yet
+            }
+
+            var verdict = MountRules.Check(mountInfo, fs.RealPath(folder), fs.RealPath(request.DataDirectory));
+            if (verdict.Mount is null)
+            {
+                continue;
+            }
+
+            await output.WriteLineAsync(verdict.IsMounted
+                ? $"  {folder}: {verdict.Mount.Describe()}"
+                : $"warning: {folder}: not mounted (it is on this server's own disk); backups to it are refused until it is mounted, or list it in Backup:LocalFolders");
         }
     }
 

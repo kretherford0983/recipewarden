@@ -1,3 +1,4 @@
+using RecipeWarden.Core.Backup;
 using RecipeWarden.Core.Health;
 
 namespace RecipeWarden.Core.Tests;
@@ -35,6 +36,18 @@ public sealed class FR_OPS_02_HealthRulesTests
     [Fact]
     public void An_unmeasurable_volume_is_critical() =>
         HealthRules.Volume(new VolumeUsage("backups", "/mnt/nas", 0, 0), DiskThresholds.Default).Status.ShouldBe(HealthStatus.Critical);
+
+    [Fact]
+    [Trait("Req", "FR-BKP-12")]
+    public void An_unmounted_share_says_so_and_a_mounted_one_names_its_source()
+    {
+        var unmounted = HealthRules.Volume(new VolumeUsage("backups", "/mnt/nas", 0, 0) { NotMounted = true }, DiskThresholds.Default);
+        unmounted.Status.ShouldBe(HealthStatus.Critical);
+        unmounted.Message.ShouldBe(MountRules.NotMountedHealth("/mnt/nas"));
+        HealthRules.Volume(new VolumeUsage("backups", "/mnt/nas", 0, 0), DiskThresholds.Default).Message.ShouldNotContain("not mounted?");
+        HealthRules.Volume(new VolumeUsage("backups", "/mnt/nas", 100L << 30, 50L << 30) { Mount = "//nas/rw (cifs)" }, DiskThresholds.Default)
+            .Message.ShouldEndWith(" on //nas/rw (cifs)");
+    }
 
     [Fact]
     [Trait("Req", "AC-99")]

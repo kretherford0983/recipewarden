@@ -172,10 +172,10 @@ public sealed partial class BackupService(
             return $"{request.Folder} is no longer in Backup:AllowedFolders.";
         }
 
-        var marker = folders.CheckMarker(request.Folder);
-        if (!marker.Ok)
+        var mount = folders.CheckMount(request.Folder);
+        if (!mount.Ok)
         {
-            return marker.Message; // FR-BKP-12: nothing is written
+            return mount.Message; // FR-BKP-12 (#51): nothing is written
         }
 
         var publicKey = await settings.GetAsync(SettingKeys.BackupPublicKey, ct).ConfigureAwait(false);
