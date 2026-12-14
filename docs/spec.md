@@ -1,6 +1,6 @@
-# RecipeWarden — Specification v0.34
+# RecipeWarden — Specification v0.35
 
-Version 0.34 · 2026-12-13
+Version 0.35 · 2026-12-13
 
 ## 1. Overview
 
@@ -259,7 +259,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 
 | ID | Rule |
 | --- | --- |
-| BR-10 | A recipe with source type Web must have a source URL and a display name; credit and link show on reading view, print and export, and cannot be hidden. |
+| BR-10 | A recipe with source type Web must have a source URL and a display name; credit and link show on reading view, print and export, and cannot be hidden; the link opens in a new tab (#58). |
 | BR-11 | Only an Admin can change a Web recipe's source type to another type, e.g. Personal when heavily adapted (any change away from Web, so the credit cannot be hidden by another route), and the change is audit-logged. |
 | BR-12 | Copying a source image requires the user to tick the opt-in on that import; the image's original URL is stored with it. |
 | BR-13 | Imported HTML is never stored or rendered as HTML: text is extracted and stored as plain text or restricted Markdown. |
@@ -1334,6 +1334,7 @@ Reuse this shape per milestone: "Start M<n> from section 9.10. In scope: <IDs>. 
 
 ## Changelog
 
+- v0.35 (2026-12-13): BR-10 — the source link opens in a new tab on the recipe and print pages (#58).
 - v0.34 (2026-12-13): Backup mount check (ADR 0064, #51). FR-BKP-12 — the kernel's mount table replaces the marker file; `Backup:LocalFolders` for folders deliberately on the server's disk (owner, after comparing with PennyWarden). FR-BKP-09 — apply-config lists each folder's mount and warns when one is not mounted. FR-OPS-02 — Health shows the mount source or "not mounted". AC-88 — "with the share unmounted". 9.6 setup drops the marker step.
 - v0.33 (2026-12-13): Recipe .zip import (ADR 0063, #53). FR-IMP-14 — import an export .zip with its images on the Import page and Import AI response, at most 25 recipes per zip (owner). BR-137 — image references resolved inside the zip only; warnings, never failures; step images follow their step text. SEC-50 adds .zip; SEC-51 zip caps. 7.2 `?handler=ZipImage` on the review and AI response pages; 8.5 ImportJob SourceKind Zip and the batch folder's `zip-<n>.webp`; 9.7 image lines are read on import. AC-145 to AC-149.
 - v0.32 (2026-11-25): Owner testing (ADR 0062). FR-IMP-04 — several versions of one recipe under one title. BR-133 — versions become drafts, a batch section inside one is folded; BR-134 — loose yield words and facts under Yield and time headings; BR-135 — an unstated Makes is prefilled with the ingredient estimate and saved as Estimated; BR-136 — the AI parser asks for the stated yield and one document per version, and re-parse keeps the matching version. AC-138 to AC-144 (AC-144: the review page's action bar).

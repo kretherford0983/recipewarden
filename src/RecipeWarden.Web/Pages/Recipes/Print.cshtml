@@ -26,7 +26,7 @@
         @* BR-10, AC-12: the credit and the address in full, so it survives on paper. *@
         <p class="source-credit">
             Source: @(r.SourceName ?? r.SourceUrl)@(r.SourceAuthor is null ? "" : " by " + r.SourceAuthor)
-            @if (r.SourceUrl is not null) { <br><a class="print-url" href="@r.SourceUrl" rel="noopener noreferrer nofollow">@r.SourceUrl</a> }
+            @if (r.SourceUrl is not null) { <br><a class="print-url" href="@r.SourceUrl" rel="noopener noreferrer nofollow" target="_blank">@r.SourceUrl</a> }
         </p>
     }
     @if (sc.TimeNote is not null) { <p class="print-note">@sc.TimeNote</p> }

@@ -40,6 +40,7 @@ public sealed class FR_EXP_01_PrintCookExportPageTests(RecipeWardenFactory facto
         html.ShouldContain("4 eggs");
         html.ShouldContain("Source: Example Kitchen");
         html.ShouldContain(">https://example.com/print-cake</a>");
+        html.ShouldContain("class=\"print-url\" href=\"https://example.com/print-cake\" rel=\"noopener noreferrer nofollow\" target=\"_blank\""); // #58
         html.ShouldContain("print.css");
         html.IndexOf("Ingredients", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("Steps", StringComparison.Ordinal));
 

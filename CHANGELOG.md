@@ -9,6 +9,9 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
   the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
 
+### Source links open in a new tab (#58)
+- The source link on a recipe's page and print page opens the original site in a new tab (BR-10).
+
 ### Backups: no more marker file (#51, ADR 0064)
 - Backup folders no longer need the hidden `.recipewarden-backup-target` file. Before every backup, Test and Health
   check, the app asks Linux whether the folder is really on its share; if the share has dropped, the backup stops with
