@@ -4,7 +4,9 @@ namespace RecipeWarden.Core.Backup;
 public enum FolderProblem
 {
     None,
-    MarkerMissing,
+
+    /// <summary>FR-BKP-12 (#51, ADR 0064): the folder is on the server's own disk (the share is not mounted).</summary>
+    NotMounted,
     ReadOnly,
     PermissionDenied,
     NotFound,
@@ -14,17 +16,20 @@ public enum FolderProblem
 
 /// <summary>
 /// FR-BKP-10 to 13, SEC-74 (PennyWarden BKP-APP-001 to 004, 009): destinations come from Backup:AllowedFolders only,
-/// the mount marker, atomic names, and the hints shown for write failures.
+/// the mount check (#51, ADR 0064, <see cref="MountRules"/>), atomic names, and the hints shown for write failures.
 /// </summary>
 public static class BackupDestinationRules
 {
-    /// <summary>FR-BKP-12: created by the server owner in every allowed folder.</summary>
-    public const string MarkerFileName = ".recipewarden-backup-target";
+    /// <summary>
+    /// The marker file earlier versions required (FR-BKP-12 before #51). It is ignored now and can be deleted; the
+    /// release notes say so.
+    /// </summary>
+    public const string RetiredMarkerFileName = ".recipewarden-backup-target";
 
     /// <summary>FR-BKP-11: the probe file the Test button writes and deletes.</summary>
     public const string ProbePrefix = ".recipewarden-write-test-";
 
-    public const string NotMounted = "The backup folder is not mounted or is the wrong location";
+    public const string NotMounted = "The backup folder is not mounted";
 
     /// <summary>
     /// SEC-74: the saved destination is the normalized matching entry from the allowed list, never the request text.
@@ -53,7 +58,7 @@ public static class BackupDestinationRules
     public static string Describe(FolderProblem problem, string? osMessage = null) => problem switch
     {
         FolderProblem.None => "The folder is writable.",
-        FolderProblem.MarkerMissing => NotMounted + $" (the marker file {MarkerFileName} is missing). Nothing was written.",
+        FolderProblem.NotMounted => MountRules.NotMountedMessage,
         FolderProblem.ReadOnly => Os(osMessage, "Read-only file system") + " — run \"sudo recipewarden apply-config\", or restart the service if the share was mounted after it started.",
         FolderProblem.PermissionDenied => Os(osMessage, "Permission denied") + " — the folder (or the share's mount options) must be owned by the recipewarden user.",
         FolderProblem.NotFound => Os(osMessage, "No such file or directory") + " — the folder does not exist; check that the share is mounted.",

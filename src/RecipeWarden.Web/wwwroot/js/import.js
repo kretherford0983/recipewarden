@@ -7,12 +7,15 @@
             var input = form.querySelector('input[type=file][data-max-bytes]');
             if (input) {
                 var max = Number(input.getAttribute('data-max-bytes'));
-                var big = Array.prototype.filter.call(input.files, function (f) { return f.size > max; });
+                var zipMax = Number(input.getAttribute('data-zip-max-bytes') || max);
+                var isZip = function (f) { return /\.zip$/i.test(f.name); };
+                var big = Array.prototype.filter.call(input.files, function (f) { return f.size > (isZip(f) ? zipMax : max); });
                 if (big.length > 0) {
                     e.preventDefault();
                     var warn = form.querySelector('.progress');
                     if (warn) {
-                        warn.textContent = big.map(function (f) { return f.name; }).join(', ') + ': documents must be 20 MB or smaller';
+                        warn.textContent = big.map(function (f) { return f.name; }).join(', ') +
+                            (big.every(isZip) ? ': .zip files must be 50 MB or smaller' : ': documents must be 20 MB or smaller (a .zip 50 MB)');
                         warn.hidden = false;
                     }
                     return;

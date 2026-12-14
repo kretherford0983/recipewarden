@@ -12,6 +12,9 @@ public enum UploadKind
     Jpeg,
     Png,
     Webp,
+
+    /// <summary>FR-IMP-14: a recipe export .zip (recipe-md files and their images, ADR 0063).</summary>
+    Zip,
 }
 
 /// <summary>An upload's kind, or why it is refused.</summary>
@@ -23,7 +26,8 @@ public sealed record UploadCheck(UploadKind? Kind, string? Error)
 /// <summary>
 /// SEC-50, SEC-51: uploads are allowed by extension and by their first bytes (magic bytes), and both must agree.
 /// Macro formats (.docm) and legacy .doc are refused. Documents may be up to 20 MB, images up to 10 MB; a .docx
-/// may unpack to at most 50 MB in at most 2,000 entries (checked by the upload validator).
+/// may unpack to at most 50 MB in at most 2,000 entries (checked by the upload validator). A recipe .zip (FR-IMP-14,
+/// ADR 0063) may be up to 50 MB; its entries are checked by the upload validator with <see cref="Import.RecipeZipRules"/>.
 /// </summary>
 public static class UploadRules
 {
@@ -31,6 +35,7 @@ public static class UploadRules
     public const long MaxImageBytes = 10L * 1024 * 1024;
     public const long MaxDocxUnpackedBytes = 50L * 1024 * 1024;
     public const int MaxDocxEntries = 2000;
+    public const long MaxZipBytes = 50L * 1024 * 1024;
     public const int MaxFilesPerImport = 10;
 
     /// <summary>How many leading bytes <see cref="Check"/> needs.</summary>
@@ -39,7 +44,7 @@ public static class UploadRules
     public const string Empty = "The file is empty";
     public const string DocumentTooBig = "Documents must be 20 MB or smaller";
     public const string ImageTooBig = "Images must be 10 MB or smaller";
-    public const string NotAllowed = "Only .md, .txt, .docx and .pdf files can be imported";
+    public const string NotAllowed = "Only .md, .txt, .docx, .pdf and .zip files can be imported";
     public const string ImageNotAllowed = "Only JPEG, PNG and WebP images can be uploaded";
     public const string Macro = "Macro-enabled Word files (.docm) are not accepted; save it as a .docx";
     public const string LegacyDoc = "Old Word files (.doc) are not accepted; save it as a .docx";
@@ -49,6 +54,9 @@ public static class UploadRules
     public static bool IsDocument(UploadKind kind) => kind is UploadKind.Markdown or UploadKind.Text or UploadKind.Docx or UploadKind.Pdf;
 
     public static bool IsImage(UploadKind kind) => kind is UploadKind.Jpeg or UploadKind.Png or UploadKind.Webp;
+
+    /// <summary>The most bytes an import file with this name may have: 50 MB for a .zip, 20 MB for documents.</summary>
+    public static long MaxImportBytes(string? fileName) => Extension(fileName) == ".zip" ? MaxZipBytes : MaxDocumentBytes;
 
     /// <summary>Checks a document upload (import files).</summary>
     public static UploadCheck CheckDocument(string? fileName, long length, ReadOnlySpan<byte> head)
@@ -75,6 +83,7 @@ public static class UploadRules
             ".txt" => UploadKind.Text,
             ".docx" => UploadKind.Docx,
             ".pdf" => UploadKind.Pdf,
+            ".zip" => UploadKind.Zip,
             _ => (UploadKind?)null,
         };
         if (kind is null)
@@ -82,14 +91,14 @@ public static class UploadRules
             return new UploadCheck(null, NotAllowed);
         }
 
-        if (length > MaxDocumentBytes)
+        if (kind == UploadKind.Zip ? length > MaxZipBytes : length > MaxDocumentBytes)
         {
-            return new UploadCheck(null, DocumentTooBig);
+            return new UploadCheck(null, kind == UploadKind.Zip ? Import.RecipeZipRules.TooBig : DocumentTooBig);
         }
 
         var matches = kind switch
         {
-            UploadKind.Docx => StartsWith(head, "PK\u0003\u0004"u8),
+            UploadKind.Docx or UploadKind.Zip => StartsWith(head, "PK\u0003\u0004"u8),
             UploadKind.Pdf => StartsWith(head, "%PDF-"u8),
             _ => LooksLikeText(head),
         };

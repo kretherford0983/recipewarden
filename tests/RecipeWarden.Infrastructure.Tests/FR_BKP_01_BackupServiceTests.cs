@@ -283,9 +283,10 @@ public sealed class FR_BKP_01_BackupServiceTests
     [Fact]
     [Trait("Req", "FR-BKP-12")]
     [Trait("Req", "AC-88")]
-    public async Task With_the_marker_missing_the_run_fails_and_nothing_is_written()
+    public async Task With_the_share_unmounted_the_run_fails_and_nothing_is_written()
     {
-        await using var s = await BackupTestScope.CreateAsync(nasMarker: false);
+        // #51: the folder is an empty mount point on the root disk.
+        await using var s = await BackupTestScope.CreateAsync(nasMounted: false);
 
         var outcome = await s.BackupAsync(folder: s.Nas);
 
@@ -318,7 +319,7 @@ public sealed class FR_BKP_01_BackupServiceTests
         await using var s = await BackupTestScope.CreateAsync();
         var other = Path.Combine(Path.GetDirectoryName(s.Nas)!, "elsewhere");
         Directory.CreateDirectory(other);
-        await File.WriteAllTextAsync(Path.Combine(other, BackupDestinationRules.MarkerFileName), "", Ct);
+        s.Mounts.Mount(other);
 
         (await s.BackupAsync(folder: other)).Error.ShouldNotBeNull().ShouldContain("no longer in Backup:AllowedFolders");
         Directory.GetFiles(other, "backup-*").ShouldBeEmpty();
@@ -335,7 +336,7 @@ public sealed class FR_BKP_01_BackupServiceTests
         folders.Allowed().ShouldBe([BackupFolderNormal(s.Data.BackupsDirectory), s.Nas]);
         folders.Test(s.Nas).Ok.ShouldBeTrue();
         Directory.GetFiles(s.Nas, BackupDestinationRules.ProbePrefix + "*").ShouldBeEmpty();
-        folders.Test(s.Data.BackupsDirectory).Ok.ShouldBeTrue("the built-in folder keeps its own marker");
+        folders.Test(s.Data.BackupsDirectory).Ok.ShouldBeTrue("the built-in folder needs no mount (#51)");
     }
 
     [Theory]

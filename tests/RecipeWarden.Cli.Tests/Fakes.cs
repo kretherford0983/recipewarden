@@ -26,6 +26,13 @@ internal sealed class FakeFileSystem : IHostFileSystem
         Writes.Add("delete:" + path);
         Files.Remove(path);
     }
+
+    /// <summary>FR-BKP-12 (#51): the mount table apply-config reads; null (none) unless a test sets it.</summary>
+    public string? MountInfo { get; set; }
+
+    public string? ReadMountInfo() => MountInfo;
+
+    public string RealPath(string path) => path;
 }
 
 internal sealed class FakeSystemd : ISystemd

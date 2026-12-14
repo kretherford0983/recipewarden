@@ -36,8 +36,8 @@ public sealed class FR_VIEW_01_ReadingViewTests(RecipeWardenFactory factory) : I
         html.ShouldContain("<dd>1 hr 5 min</dd>"); // prep + cook, shown in hours (ADR 0010)
         html.ShouldContain("<dd>16</dd>");
         html.ShouldContain("href=\"/tags/dessert\"");
-        // BR-10: credit with a direct link that does not leak the referrer or the opener.
-        html.ShouldContain("<a href=\"https://example.com/lemon-bars\" rel=\"noopener noreferrer nofollow\">Example Kitchen</a>");
+        // BR-10: credit with a direct link that opens in a new tab (#58) and does not leak the referrer or the opener.
+        html.ShouldContain("<a href=\"https://example.com/lemon-bars\" rel=\"noopener noreferrer nofollow\" target=\"_blank\">Example Kitchen</a>");
         html.ShouldContain("by Jane");
         // UX-11: readers never see edit controls.
         html.ShouldNotContain("/manage/recipes/");

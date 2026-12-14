@@ -19,13 +19,17 @@ internal sealed class BackupTestScope : IAsyncDisposable
 {
     private readonly TestDatabase tdb;
 
-    private BackupTestScope(TestDatabase tdb, string nas)
+    private BackupTestScope(TestDatabase tdb, string nas, FakeMountTable mounts)
     {
         this.tdb = tdb;
         Nas = nas;
+        Mounts = mounts;
     }
 
     public string Nas { get; }
+
+    /// <summary>FR-BKP-12 (#51): the share "nas" is mounted unless the test unmounts it.</summary>
+    public FakeMountTable Mounts { get; }
 
     public IServiceProvider Services => tdb.Provider;
 
@@ -33,19 +37,30 @@ internal sealed class BackupTestScope : IAsyncDisposable
 
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<BackupTestScope> CreateAsync(TimeProvider? clock = null, Action<IServiceCollection>? configure = null, bool nasMarker = true)
+    public static async Task<BackupTestScope> CreateAsync(TimeProvider? clock = null, Action<IServiceCollection>? configure = null, bool nasMounted = true,
+        IDictionary<string, string?>? settings = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "rw-bkp-" + Guid.NewGuid().ToString("N"));
         var nas = Path.Combine(root, "nas");
         Directory.CreateDirectory(nas);
-        if (nasMarker)
+        var mounts = new FakeMountTable();
+        if (nasMounted)
         {
-            await File.WriteAllTextAsync(Path.Combine(nas, BackupDestinationRules.MarkerFileName), "", Ct);
+            mounts.Mount(nas);
         }
 
-        var tdb = await TestDatabase.CreateAsync(clock: clock, configure: configure, directory: Path.Combine(root, "data"),
-            settings: new Dictionary<string, string?> { ["Backup:AllowedFolders:0"] = nas + "/" });
-        return new BackupTestScope(tdb, nas);
+        var all = new Dictionary<string, string?> { ["Backup:AllowedFolders:0"] = nas + "/" };
+        foreach (var (k, v) in settings ?? new Dictionary<string, string?>())
+        {
+            all[k] = v;
+        }
+
+        var tdb = await TestDatabase.CreateAsync(clock: clock, directory: Path.Combine(root, "data"), settings: all, configure: services =>
+        {
+            services.AddSingleton<IMountTable>(mounts);
+            configure?.Invoke(services);
+        });
+        return new BackupTestScope(tdb, nas, mounts);
     }
 
     public async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> work)

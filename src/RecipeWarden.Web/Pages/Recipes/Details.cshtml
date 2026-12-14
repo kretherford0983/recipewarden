@@ -60,6 +60,10 @@
     {
         <p class="notice" role="status">@RecipeWarden.Infrastructure.Import.ImportService.ImageNotCopied. You can add a photo on the edit page.</p>
     }
+    @if (Model.ZipImagesMissing)
+    {
+        <p class="notice" role="status">@RecipeWarden.Core.Import.RecipeZipRules.ImagesNotPlaced</p>
+    }
 
     <div id="recipe-body" class="recipe-body">
         @{
@@ -99,7 +103,7 @@
                         Source:
                         @if (r.SourceUrl is not null)
                         {
-                            <a href="@r.SourceUrl" rel="noopener noreferrer nofollow">@(r.SourceName ?? r.SourceUrl)</a>
+                            <a href="@r.SourceUrl" rel="noopener noreferrer nofollow" target="_blank">@(r.SourceName ?? r.SourceUrl)</a>
                         }
                         else
                         {

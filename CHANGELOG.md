@@ -3,7 +3,43 @@
 Each release has a `## <version> — unreleased` section until it ships; the GitHub release carries the publish date.
 The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.Build.props` and adds its section.
 
-## 1.0.0 — unreleased
+## 1.1.0 — unreleased
+
+### GitHub Issues (#50)
+- Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
+  the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
+
+### Dependency updates (#60)
+- Rolled up the open Dependabot updates: SkiaSharp 4.159.0, AngleSharp 1.11.0, HtmlSanitizer 11.0.74,
+  System.CommandLine 2.0.16, Microsoft.Playwright 1.65.2, xunit.v3 4.0.4, astral-sh/setup-uv v10.4.2 and ruff 0.17
+  (all MIT or Apache-2.0, as before).
+
+### Source links open in a new tab (#58)
+- The source link on a recipe's page and print page opens the original site in a new tab (BR-10).
+
+### Backups: no more marker file (#51, ADR 0064)
+- Backup folders no longer need the hidden `.recipewarden-backup-target` file. Before every backup, Test and Health
+  check, the app asks Linux whether the folder is really on its share; if the share has dropped, the backup stops with
+  "The backup folder is not mounted" instead of writing to this server's disk (FR-BKP-12). Existing marker files are
+  ignored and can be deleted.
+- A folder that is deliberately on this server's disk goes in the new `Backup:LocalFolders` list (then
+  `sudo recipewarden apply-config`); it skips the mount check.
+- `apply-config` lists each folder's share (e.g. `//nas/backups (cifs)`) and warns when one is not mounted. The Health
+  page shows the share next to its free space, and "not mounted" instead of "could not be measured (not mounted?)".
+
+### Import a recipe .zip with its images (#53, ADR 0063)
+- The Import page accepts a RecipeWarden export `.zip` (one recipe or a bulk export, up to 50 MB and 25 recipes).
+  Each recipe opens for review with its finish and step photos, and "Save the images from the zip with the recipe"
+  keeps them; step photos follow their steps even if you add or reorder steps (FR-IMP-14).
+- Import AI response accepts the same `.zip`, so a variant keeps the photos.
+- Images the file names but the zip lacks (or that aren't JPEG, PNG or WebP) are listed as warnings; the recipe still
+  imports. A plain `.md` export that names photos now says to import the `.zip` instead (BR-137).
+
+### Fixed: CI security advisories (#54)
+- Microsoft ASP.NET Core, EF Core and hosting packages 10.0.15 → 10.0.16 (Identity advisories GHSA-fq9x-gv3c-8fxr,
+  GHSA-47j5-f64q-w7xc); Python worker `lxml-html-clean` 0.4.6 → 0.4.7 (CVE-2026-141555).
+
+## 1.0.0
 
 ### Versions under one title, Makes on import, and the review bar (ADR 0062)
 - A Markdown file with one title and versions under `## ` headings (an oil and a butter wing sauce) imports as one

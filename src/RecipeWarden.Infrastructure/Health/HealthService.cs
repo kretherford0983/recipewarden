@@ -133,10 +133,14 @@ public sealed partial class HealthService(
         var schedules = await db.BackupSchedules.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var folder in schedules.Where(s => s.IsEnabled).Select(s => s.DestinationFolder).Distinct().Where(f => f != folders.Local))
         {
-            var check = folders.CheckMarker(folder);
+            var check = folders.CheckMount(folder);
             unreachable |= !check.Ok;
             var (bt, bf) = volumes.Measure(folder);
-            volumeList.Add(new VolumeUsage("backups " + folder, folder, check.Ok ? bt : 0, check.Ok ? bf : 0));
+            volumeList.Add(new VolumeUsage("backups " + folder, folder, check.Ok ? bt : 0, check.Ok ? bf : 0)
+            {
+                Mount = check.Mount?.Describe(),
+                NotMounted = check.Problem == Core.Backup.FolderProblem.NotMounted,
+            });
         }
 
         var checks = new List<HealthCheck>();

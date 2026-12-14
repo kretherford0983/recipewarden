@@ -43,6 +43,25 @@ public static class ArchiveRules
     /// <summary>Null when the entry name is safe; otherwise the reason (zip-slip and friends).</summary>
     public static string? CheckEntryName(string? name)
     {
+        if (CheckSafePath(name) is { } unsafePath)
+        {
+            return unsafePath;
+        }
+
+        if (name is BackupManifest.FileName or DatabaseEntry || AllowedRoots.Any(r => name!.StartsWith(r, StringComparison.Ordinal) && name.Length > r.Length))
+        {
+            return null;
+        }
+
+        return name is "db/" or "db" || AllowedRoots.Any(r => name == r || name + "/" == r) ? null : $"\"{Shorten(name!)}\" is not part of a RecipeWarden backup";
+    }
+
+    /// <summary>
+    /// SEC-54 (and SEC-51 for recipe zips, ADR 0063): null when an archive entry name is a plain relative path —
+    /// not absolute, no backslashes or drive letters, no control characters, no "." or ".." segments; otherwise why not.
+    /// </summary>
+    public static string? CheckSafePath(string? name)
+    {
         if (string.IsNullOrEmpty(name))
         {
             return "an entry has no name";
@@ -64,17 +83,7 @@ public static class ArchiveRules
         }
 
         var segments = name.TrimEnd('/').Split('/');
-        if (segments.Any(s => s is ".." or "." or ""))
-        {
-            return $"\"{Shorten(name)}\" contains \"..\" or an empty path segment";
-        }
-
-        if (name is BackupManifest.FileName or DatabaseEntry || AllowedRoots.Any(r => name.StartsWith(r, StringComparison.Ordinal) && name.Length > r.Length))
-        {
-            return null;
-        }
-
-        return name is "db/" or "db" || AllowedRoots.Any(r => name == r || name + "/" == r) ? null : $"\"{Shorten(name)}\" is not part of a RecipeWarden backup";
+        return segments.Any(s => s is ".." or "." or "") ? $"\"{Shorten(name)}\" contains \"..\" or an empty path segment" : null;
     }
 
     /// <summary>

@@ -79,6 +79,9 @@ public abstract class RecipeViewModel(RecipeService recipes, Permissions permiss
 
     public bool ImageCopyFailed => CanEdit && string.Equals(ImageNote, "failed", StringComparison.Ordinal);
 
+    /// <summary>FR-IMP-14: after a zip import where some images could not be saved or placed ("image=zip").</summary>
+    public bool ZipImagesMissing => CanEdit && string.Equals(ImageNote, "zip", StringComparison.Ordinal);
+
     public bool FitRequested => FitToolId is not null || !string.IsNullOrWhiteSpace(FitCapacity);
 
     /// <summary>The route after the slug ("/print"), kept when an old slug redirects.</summary>

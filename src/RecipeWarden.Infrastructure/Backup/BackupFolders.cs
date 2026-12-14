@@ -13,6 +13,12 @@ public sealed class BackupOptions
     /// <summary>Folders the app may write backups to. Only the server owner edits this list (then runs apply-config).</summary>
     public List<string> AllowedFolders { get; } = [];
 
+    /// <summary>
+    /// FR-BKP-12 (#51, ADR 0064): folders deliberately on the server's own disk. They are allowed like
+    /// <see cref="AllowedFolders"/> but skip the mount check; every other added folder must be a mounted share or disk.
+    /// </summary>
+    public List<string> LocalFolders { get; } = [];
+
     /// <summary>Config files copied into archives for reference (never applied on restore, ADR 0040).</summary>
     public List<string> ConfigFiles { get; } = [];
 
@@ -28,6 +34,14 @@ public sealed class BackupOptions
             if (c.Value is not null)
             {
                 o.AllowedFolders.Add(c.Value);
+            }
+        }
+
+        foreach (var c in configuration.GetSection(SectionName + ":LocalFolders").GetChildren())
+        {
+            if (c.Value is not null)
+            {
+                o.LocalFolders.Add(c.Value);
             }
         }
 
@@ -47,53 +61,53 @@ public sealed class BackupOptions
     }
 }
 
-/// <summary>The result of checking or testing a folder.</summary>
+/// <summary>The result of checking or testing a folder; <see cref="Mount"/> is the share or disk holding it, when known.</summary>
 public sealed record FolderCheck(string Folder, FolderProblem Problem, string Message)
 {
     public bool Ok => Problem == FolderProblem.None;
+
+    public MountEntry? Mount { get; init; }
 }
 
 /// <summary>
-/// FR-BKP-08, 10 to 12, SEC-74: the folders backups may go to (the built-in local folder plus Backup:AllowedFolders),
-/// the mount marker, and the Test button's write-and-delete probe.
+/// FR-BKP-08, 10 to 12, SEC-74: the folders backups may go to (the built-in local folder, Backup:AllowedFolders and
+/// Backup:LocalFolders), the mount check (#51, ADR 0064) and the Test button's write-and-delete probe.
 /// </summary>
-public sealed class BackupFolders(BackupOptions options, DataOptions data)
+public sealed class BackupFolders(BackupOptions options, DataOptions data, IMountTable mounts)
 {
     /// <summary>The built-in local folder first, then every valid configured folder, normalized and without duplicates.</summary>
     public IReadOnlyList<string> Allowed()
     {
-        var local = BackupFolderPolicy.Normalize(data.BackupsDirectory);
-        var configured = BackupFolderPolicy.Validate(options.AllowedFolders, Probe).Folders;
+        var local = Local;
+        var configured = BackupFolderPolicy.Validate(options.AllowedFolders.Concat(options.LocalFolders), Probe).Folders;
         return new[] { local }.Concat(configured.Where(f => f != local)).ToList();
     }
 
     public string Local => BackupFolderPolicy.Normalize(data.BackupsDirectory);
 
+    /// <summary>The built-in folder, and Backup:LocalFolders: on the server's own disk on purpose (no mount check).</summary>
+    public bool IsLocalByChoice(string folder) =>
+        folder == Local || options.LocalFolders.Where(f => !string.IsNullOrWhiteSpace(f)).Select(BackupFolderPolicy.Normalize).Contains(folder);
+
     /// <summary>SEC-74: the allowed entry matching the request, or null.</summary>
     public string? Resolve(string? requested) => BackupDestinationRules.Resolve(requested, Allowed());
 
-    /// <summary>
-    /// The built-in folder lives inside the data directory and cannot be "unmounted", so the app keeps its marker
-    /// (ADR 0037). Every other folder's marker is created by the server owner.
-    /// </summary>
-    public void EnsureLocalMarker()
-    {
-        Directory.CreateDirectory(Local);
-        var marker = Path.Combine(Local, BackupDestinationRules.MarkerFileName);
-        if (!File.Exists(marker))
-        {
-            File.WriteAllText(marker, "RecipeWarden backup folder marker (FR-BKP-12). Do not delete.\n");
-        }
-    }
+    /// <summary>The built-in folder lives inside the data directory; the app creates it (ADR 0037). No marker is written.</summary>
+    public void EnsureLocal() => Directory.CreateDirectory(Local);
 
-    /// <summary>FR-BKP-12: the marker must be there before every run and Test; otherwise nothing is written.</summary>
-    public FolderCheck CheckMarker(string folder)
+    /// <summary>
+    /// FR-BKP-12 (#51, ADR 0064): before every run, Test and Health check, a folder other than the built-in one and
+    /// Backup:LocalFolders must be on its own mount (not the disk holding "/" or the data directory), read from the
+    /// kernel's mount table. Otherwise nothing is written. Marker files from earlier versions are ignored.
+    /// </summary>
+    public FolderCheck CheckMount(string folder)
     {
+        ArgumentNullException.ThrowIfNull(folder);
         if (folder == Local)
         {
             try
             {
-                EnsureLocalMarker();
+                EnsureLocal();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -103,21 +117,26 @@ public sealed class BackupFolders(BackupOptions options, DataOptions data)
 
         if (!Directory.Exists(folder))
         {
-            return new FolderCheck(folder, FolderProblem.MarkerMissing, BackupDestinationRules.Describe(FolderProblem.MarkerMissing));
+            var missing = IsLocalByChoice(folder) ? FolderProblem.NotFound : FolderProblem.NotMounted;
+            return new FolderCheck(folder, missing, BackupDestinationRules.Describe(missing));
         }
 
-        return File.Exists(Path.Combine(folder, BackupDestinationRules.MarkerFileName))
-            ? new FolderCheck(folder, FolderProblem.None, BackupDestinationRules.Describe(FolderProblem.None))
-            : new FolderCheck(folder, FolderProblem.MarkerMissing, BackupDestinationRules.Describe(FolderProblem.MarkerMissing));
+        var verdict = MountRules.Check(mounts.ReadMountInfo(), RealPath.Resolve(folder), RealPath.Resolve(data.Directory));
+        if (!verdict.IsMounted && !IsLocalByChoice(folder))
+        {
+            return new FolderCheck(folder, FolderProblem.NotMounted, BackupDestinationRules.Describe(FolderProblem.NotMounted)) { Mount = verdict.Mount };
+        }
+
+        return new FolderCheck(folder, FolderProblem.None, BackupDestinationRules.Describe(FolderProblem.None)) { Mount = verdict.Mount };
     }
 
     /// <summary>FR-BKP-11: writes and deletes .recipewarden-write-test-&lt;random&gt;, reporting the OS error with a hint.</summary>
     public FolderCheck Test(string folder)
     {
-        var marker = CheckMarker(folder);
-        if (!marker.Ok)
+        var mount = CheckMount(folder);
+        if (!mount.Ok)
         {
-            return marker;
+            return mount;
         }
 
         var probe = Path.Combine(folder, BackupDestinationRules.ProbePrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)));
@@ -125,7 +144,7 @@ public sealed class BackupFolders(BackupOptions options, DataOptions data)
         {
             File.WriteAllText(probe, "test");
             File.Delete(probe);
-            return new FolderCheck(folder, FolderProblem.None, BackupDestinationRules.Describe(FolderProblem.None));
+            return mount;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

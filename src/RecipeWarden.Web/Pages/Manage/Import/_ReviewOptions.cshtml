@@ -16,6 +16,13 @@
             <label for="KeepPhotos">Save the card photo with the recipe</label>
         </div>
     }
+    @if (Model.HasZipImages)
+    {
+        <div class="field checkbox">
+            <input id="KeepPhotos" name="KeepPhotos" type="checkbox" value="true" checked="@Model.KeepPhotos">
+            <label for="KeepPhotos">Save the images from the zip with the recipe</label>
+        </div>
+    }
     @if (Model.Review.Duplicate is not null)
     {
         <div class="field checkbox" id="SaveAnyway_field">
