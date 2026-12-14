@@ -18,8 +18,8 @@
         <input type="hidden" name="parent" value="@Model.Parent">
         <label for="ai-reply">The assistant's reply</label>
         <textarea id="ai-reply" name="reply" rows="16" spellcheck="false">@Model.Reply</textarea>
-        <label for="ai-file">or upload it (.md or .txt)</label>
-        <input id="ai-file" name="file" type="file" accept=".md,.txt,text/markdown,text/plain">
+        <label for="ai-file">or upload it (.md or .txt, or a recipe export .zip with its images)</label>
+        <input id="ai-file" name="file" type="file" accept=".md,.txt,.zip,text/markdown,text/plain,application/zip">
         <p><button type="submit" class="primary">Review</button></p>
     </form>
 }
@@ -72,6 +72,20 @@ else
                     </ul>
                 }
             }
+            @{ var kept = Model.ZipBlocks is { } zb && item.Block.Index < zb.Count ? zb[item.Block.Index].Images : null; }
+            @if (kept is { IsEmpty: false })
+            {
+                @* FR-IMP-14, BR-137: the images the zip holds for this recipe. *@
+                <h3>Images from the zip</h3>
+                <ol class="photo-strip">
+                    @for (var n = 0; n < kept.All.Count; n++)
+                    {
+                        var src = $"/manage/import/ai-response?handler=ZipImage&zip={Model.ZipId}&block={item.Block.Index}&n={n}";
+                        var label = kept.Finish is not null && n == 0 ? "Finished dish" : "Step " + (kept.Steps[kept.Finish is null ? n : n - 1].Index + 1);
+                        <li><a href="@src" target="_blank" rel="noopener"><img src="@src" alt="@label" loading="lazy"></a><span class="hint">@label</span></li>
+                    }
+                </ol>
+            }
             @if (item.CanSave)
             {
                 <form method="post" action="/manage/import/ai-response?handler=Save" class="toolbar" asp-antiforgery="true">
@@ -79,6 +93,14 @@ else
                     <input type="hidden" name="block" value="@item.Block.Index">
                     <input type="hidden" name="version" value="@item.Original!.Version">
                     <textarea name="reply" hidden aria-hidden="true">@Model.Reply</textarea>
+                    @if (kept is { IsEmpty: false })
+                    {
+                        <input type="hidden" name="zip" value="@Model.ZipId">
+                        <span class="field checkbox">
+                            <input id="keep-images-@item.Block.Index" name="keepImages" type="checkbox" value="true" checked>
+                            <label for="keep-images-@item.Block.Index">Save the images from the zip with it</label>
+                        </span>
+                    }
                     <button type="submit" name="mode" value="variant" class="primary">Save as variant (draft)</button>
                     <button type="submit" name="mode" value="publish">Save and publish variant</button>
                     <button type="submit" name="mode" value="replace">Replace the original</button>

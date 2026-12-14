@@ -63,9 +63,17 @@ public sealed class ReviewModel(ImportService imports, TagService tags, Infrastr
     [BindProperty]
     public bool SaveAnyway { get; set; }
 
-    /// <summary>BR-131: "Save the card photo with the recipe" for a photo import (FR-IMP-13).</summary>
+    /// <summary>
+    /// BR-131: "Save the card photo with the recipe" for a photo import (FR-IMP-13); FR-IMP-14: "Save the images from the
+    /// zip with the recipe" for a zip import.
+    /// </summary>
     [BindProperty]
     public bool KeepPhotos { get; set; }
+
+    /// <summary>FR-IMP-14: the images kept from the zip (finish first, then steps), shown on the review page.</summary>
+    public RecipeImageRefs? ZipImages => Review is { Kind: ImportSourceKind.Zip } r ? r.Recipe.ZipImages : null;
+
+    public bool HasZipImages => ZipImages is { IsEmpty: false };
 
     public bool NeedsDuplicateChoice { get; private set; }
 
@@ -74,7 +82,7 @@ public sealed class ReviewModel(ImportService imports, TagService tags, Infrastr
     public override bool CreditLocked => Review?.CreditLocked == true;
 
     /// <summary>AC-144: the options box only when it holds an option (image, card photos or a duplicate).</summary>
-    public override string? ExtraPartial => Review is { Status: ImportStatus.Review } r && (r.ImageUrl is not null || r.PhotoCount > 0 || r.Duplicate is not null)
+    public override string? ExtraPartial => Review is { Status: ImportStatus.Review } r && (r.ImageUrl is not null || r.PhotoCount > 0 || HasZipImages || r.Duplicate is not null)
         ? "_ReviewOptions"
         : null;
 
@@ -124,7 +132,7 @@ public sealed class ReviewModel(ImportService imports, TagService tags, Infrastr
             return Page();
         }
 
-        var result = Review.PhotoCount > 0
+        var result = Review.PhotoCount > 0 || HasZipImages
             ? await imports.SaveAsync(id, edit, CopyImage, SaveAnyway, KeepPhotos, Permissions.UserId(User), HttpContext.RequestAborted)
             : await imports.SaveAsync(id, edit, CopyImage, SaveAnyway, Permissions.UserId(User), HttpContext.RequestAborted);
         if (result.NeedsDuplicateChoice)
@@ -147,7 +155,7 @@ public sealed class ReviewModel(ImportService imports, TagService tags, Infrastr
             return await ShowAsync(outcome);
         }
 
-        var image = result.ImageWarning is null ? string.Empty : "image=failed";
+        var image = result.ImageWarning is null ? string.Empty : Review.Kind == ImportSourceKind.Zip ? "image=zip" : "image=failed";
         return outcome.RecipeStatus == RecipeStatus.Published
             ? Redirect("/recipes/" + outcome.Slug + (image.Length > 0 ? "?" + image : string.Empty))
             : Redirect($"/manage/recipes/{outcome.Id}/edit?saved=draft" + (image.Length > 0 ? "&" + image : string.Empty));
@@ -157,6 +165,12 @@ public sealed class ReviewModel(ImportService imports, TagService tags, Infrastr
     public async Task<IActionResult> OnGetPhotoAsync([FromRoute] int id, int n) =>
         await imports.PhotoPathAsync(id, n, HttpContext.RequestAborted) is { } path
             ? PhysicalFile(path, "image/jpeg")
+            : NotFound();
+
+    /// <summary>FR-IMP-14: an image kept from this zip import, for Editors only (the /Manage folder).</summary>
+    public async Task<IActionResult> OnGetZipImageAsync([FromRoute] int id, int n) =>
+        await imports.ZipImagePathAsync(id, n, HttpContext.RequestAborted) is { } path
+            ? PhysicalFile(path, "image/webp")
             : NotFound();
 
     /// <summary>BR-125: a folded batch size becomes its own draft.</summary>

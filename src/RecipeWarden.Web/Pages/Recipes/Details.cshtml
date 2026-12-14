@@ -60,6 +60,10 @@
     {
         <p class="notice" role="status">@RecipeWarden.Infrastructure.Import.ImportService.ImageNotCopied. You can add a photo on the edit page.</p>
     }
+    @if (Model.ZipImagesMissing)
+    {
+        <p class="notice" role="status">@RecipeWarden.Core.Import.RecipeZipRules.ImagesNotPlaced</p>
+    }
 
     <div id="recipe-body" class="recipe-body">
         @{

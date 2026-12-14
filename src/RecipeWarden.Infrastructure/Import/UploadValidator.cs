@@ -10,7 +10,9 @@ public sealed record ValidatedUpload(UploadKind Kind, string FileName, byte[] By
 /// SEC-50, SEC-51, AC-15: every upload goes through here. The file is read with a hard cap (never more than the
 /// limit plus one byte), its extension and first bytes must agree (<see cref="UploadRules"/>), text must be UTF-8,
 /// and a .docx is opened as a zip only to check it: at most 2,000 entries and 50 MB unpacked, no macros, no entry
-/// paths that climb out of the archive. Nothing is written to disk here.
+/// paths that climb out of the archive. A recipe .zip (FR-IMP-14, ADR 0063) has its central directory checked the same
+/// way (<see cref="Core.Import.RecipeZipRules.CheckEntries"/>); its entries are read later, with caps, by
+/// <see cref="RecipeZip"/>. Nothing is written to disk here.
 /// </summary>
 public static class UploadValidator
 {
@@ -26,8 +28,9 @@ public static class UploadValidator
             return (null, NoFileName);
         }
 
-        var bytes = await ReadCappedAsync(stream, UploadRules.MaxDocumentBytes, cancellationToken).ConfigureAwait(false);
-        var check = UploadRules.CheckDocument(name, bytes is null ? UploadRules.MaxDocumentBytes + 1 : Math.Max(length, bytes.LongLength), Head(bytes));
+        var max = UploadRules.MaxImportBytes(name);
+        var bytes = await ReadCappedAsync(stream, max, cancellationToken).ConfigureAwait(false);
+        var check = UploadRules.CheckDocument(name, bytes is null ? max + 1 : Math.Max(length, bytes.LongLength), Head(bytes));
         if (!check.IsAllowed)
         {
             return (null, check.Error);
@@ -36,6 +39,11 @@ public static class UploadValidator
         if (bytes is null)
         {
             return (null, UploadRules.DocumentTooBig);
+        }
+
+        if (check.Kind == UploadKind.Zip && CheckZip(bytes) is { } zipError)
+        {
+            return (null, zipError);
         }
 
         if (check.Kind is UploadKind.Markdown or UploadKind.Text && !UploadRules.IsText(bytes))
@@ -129,6 +137,28 @@ public static class UploadValidator
         }
 
         return bytes is null ? (null, UploadRules.ImageTooBig) : (new ValidatedUpload(check.Kind!.Value, name, bytes), null);
+    }
+
+    /// <summary>
+    /// FR-IMP-14, SEC-51, SEC-54: a recipe .zip's central directory — entry count, declared unpacked size, safe names, no
+    /// encryption. Declared sizes can lie; <see cref="RecipeZip"/> counts the real bytes while reading.
+    /// </summary>
+    internal static string? CheckZip(byte[] bytes)
+    {
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+            if (zip.Entries.Count > Core.Import.RecipeZipRules.MaxEntries)
+            {
+                return Core.Import.RecipeZipRules.TooManyEntries;
+            }
+
+            return Core.Import.RecipeZipRules.CheckEntries(zip.Entries.Select(e => new Core.Import.ZipEntryInfo(e.FullName, e.Length, e.IsEncrypted)).ToList());
+        }
+        catch (InvalidDataException)
+        {
+            return Core.Import.RecipeZipRules.Damaged;
+        }
     }
 
     /// <summary>SEC-51 zip-bomb guard and SEC-50 macro check on a .docx.</summary>

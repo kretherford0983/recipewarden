@@ -25,8 +25,11 @@ public static partial class RecipeMarkdown
     [GeneratedRegex(@"^\*\*(?<t>[^*]{1,120})\*\*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex BoldLine();
 
-    [GeneratedRegex(@"^!\[[^\]]*\]\([^)]*\)$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    [GeneratedRegex(@"^!\[[^\]]*\]\((?<p>[^)]*)\)$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex ImageLine();
+
+    /// <summary>The longest image path kept from a file (BR-137); longer ones are ignored.</summary>
+    public const int MaxImagePathLength = 300;
 
     /// <summary>True when the text starts with front matter declaring <c>format: recipe-md/1</c>.</summary>
     public static bool IsRecipeMarkdown(string? text)
@@ -133,8 +136,11 @@ public static partial class RecipeMarkdown
             _ => (SourceType?)null,
         };
 
+        var (steps, stepImages) = ReadSteps(Section(sections, "Steps") ?? Section(sections, "Directions") ?? Section(sections, "Method"));
+        var finish = ImagePath(meta.Text("image"));
         return new ImportedRecipe
         {
+            ImageRefs = finish is null && stepImages.Count == 0 ? null : new RecipeImageRefs(finish, stepImages),
             Title = ImportText.Line(title, 200),
             Description = ImportText.Block(Paragraphs(description), RecipeEdit.MaxDescriptionLength),
             Servings = Blank(meta.Text("servings")),
@@ -147,7 +153,7 @@ public static partial class RecipeMarkdown
             FinishedDensity = Blank(meta.Text("finished_density")),
             Tags = meta.List("tags").Select(t => ImportText.Line(t, 100)).Where(t => t is not null).Select(t => t!).ToList(),
             Ingredients = ReadIngredients(Section(sections, "Ingredients")),
-            Steps = ReadSteps(Section(sections, "Steps") ?? Section(sections, "Directions") ?? Section(sections, "Method")),
+            Steps = steps,
             Notes = ImportText.Block(notes, RecipeEdit.MaxNotesLength),
             SourceType = type,
             SourceName = Blank(source?.Text("name")),
@@ -210,22 +216,29 @@ public static partial class RecipeMarkdown
         return cleaned.Count == 0 ? null : string.Join('\n', cleaned);
     }
 
-    private static string? ReadSteps(List<string>? lines)
+    /// <summary>
+    /// The steps in the editor's format, and (BR-137) the image named under each step: an image line belongs to the
+    /// step it follows; one before the first step is ignored.
+    /// </summary>
+    private static (string? Steps, List<StepImageRef> Images) ReadSteps(List<string>? lines)
     {
+        var images = new List<StepImageRef>();
         if (lines is null)
         {
-            return null;
+            return (null, images);
         }
 
         var steps = new List<StepText>();
         string? section = null;
         string? title = null;
         StringBuilder? text = null;
+        string? pendingImage = null;
 
         void Flush()
         {
             if (text is not null)
             {
+                var before = steps.Count;
                 var t = ImportText.Line(text.ToString(), StepTextRules.MaxStepLength);
                 if (!string.IsNullOrEmpty(t))
                 {
@@ -235,17 +248,34 @@ public static partial class RecipeMarkdown
                 {
                     steps.Add(new StepText(section, title));
                 }
+
+                if (pendingImage is not null && steps.Count > before)
+                {
+                    images.Add(new StepImageRef(steps.Count - 1, steps[^1].Text, pendingImage));
+                }
             }
 
             text = null;
             title = null;
+            pendingImage = null;
         }
 
         foreach (var line in lines)
         {
             var t = line.Trim();
-            if (t.Length == 0 || ImageLine().IsMatch(t))
+            if (t.Length == 0)
             {
+                continue;
+            }
+
+            var image = ImageLine().Match(t);
+            if (image.Success)
+            {
+                if (text is not null)
+                {
+                    pendingImage ??= ImagePath(image.Groups["p"].Value);
+                }
+
                 continue;
             }
 
@@ -286,7 +316,32 @@ public static partial class RecipeMarkdown
         }
 
         Flush();
-        return steps.Count == 0 ? null : StepTextRules.Join(steps);
+        return (steps.Count == 0 ? null : StepTextRules.Join(steps), images);
+    }
+
+    /// <summary>
+    /// BR-137: an image path as written, without a Markdown title (<c>path "title"</c>) or angle brackets; null when
+    /// blank or too long. Whether it can be used is decided by the zip reader (RecipeZipRules.ResolveImage).
+    /// </summary>
+    private static string? ImagePath(string? value)
+    {
+        var p = (value ?? string.Empty).Trim();
+        if (p.StartsWith('<'))
+        {
+            var close = p.IndexOf('>', StringComparison.Ordinal);
+            p = close > 0 ? p[1..close] : p[1..];
+        }
+        else
+        {
+            var title = p.IndexOf(" \"", StringComparison.Ordinal);
+            if (title > 0 && p.EndsWith('"'))
+            {
+                p = p[..title];
+            }
+        }
+
+        p = p.Trim();
+        return p.Length == 0 || p.Length > MaxImagePathLength ? null : p;
     }
 
     /// <summary>

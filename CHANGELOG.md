@@ -9,6 +9,14 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
   the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
 
+### Import a recipe .zip with its images (#53, ADR 0063)
+- The Import page accepts a RecipeWarden export `.zip` (one recipe or a bulk export, up to 50 MB and 25 recipes).
+  Each recipe opens for review with its finish and step photos, and "Save the images from the zip with the recipe"
+  keeps them; step photos follow their steps even if you add or reorder steps (FR-IMP-14).
+- Import AI response accepts the same `.zip`, so a variant keeps the photos.
+- Images the file names but the zip lacks (or that aren't JPEG, PNG or WebP) are listed as warnings; the recipe still
+  imports. A plain `.md` export that names photos now says to import the `.zip` instead (BR-137).
+
 ### Fixed: CI security advisories (#54)
 - Microsoft ASP.NET Core, EF Core and hosting packages 10.0.15 → 10.0.16 (Identity advisories GHSA-fq9x-gv3c-8fxr,
   GHSA-47j5-f64q-w7xc); Python worker `lxml-html-clean` 0.4.6 → 0.4.7 (CVE-2026-141555).
