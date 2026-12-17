@@ -92,6 +92,12 @@ public sealed record SearchCriteria
         };
     }
 
+    /// <summary>Pages needed for <paramref name="total"/> results; at least one, so an empty list is "Page 1 of 1".</summary>
+    public static int PageCountFor(int total) => Math.Max(1, (total + PageSize - 1) / PageSize);
+
+    /// <summary>#69: a page past the end becomes the last page, so the pager never shows an empty "Page 99 of 2".</summary>
+    public SearchCriteria WithinResults(int total) => this with { Page = Math.Min(Page, PageCountFor(total)) };
+
     /// <summary>"milk", "TreeNuts" → the code; anything else is dropped.</summary>
     public static AllergenCode? ParseAllergen(string? text) =>
         Enum.TryParse<AllergenCode>(text, ignoreCase: true, out var code) && Enum.IsDefined(code) && !int.TryParse(text, out _) ? code : null;

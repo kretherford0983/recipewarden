@@ -9,10 +9,17 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in
   the pull request template. Branches are named after their issue (`feature/51-backup-mount-check`).
 
+### Browse pager fixed (#69)
+- **Next** on the recipe list, search results and tag pages now goes to page 2; before, `?page=2` showed page 1 again
+  and the pager stayed on "Page 1 of 2". A page number past the end now shows the last page.
+
 ### Dependency updates (#60)
 - Rolled up the open Dependabot updates: SkiaSharp 4.159.0, AngleSharp 1.11.0, HtmlSanitizer 11.0.74,
   System.CommandLine 2.0.16, Microsoft.Playwright 1.65.2, xunit.v3 4.0.4, astral-sh/setup-uv v10.4.2 and ruff 0.17
   (all MIT or Apache-2.0, as before).
+- Later Dependabot updates (#67): HtmlSanitizer 11.0.88 with AngleSharp 1.11.1 (closes low-severity advisory
+  GHSA-q3v9-qgg7-jg88, where a URL in imported CSS could skip the allowed-schemes check) and Microsoft.Playwright
+  1.66.0 for the end-to-end tests (all MIT, as before).
 
 ### Source links open in a new tab (#58)
 - The source link on a recipe's page and print page opens the original site in a new tab (BR-10).

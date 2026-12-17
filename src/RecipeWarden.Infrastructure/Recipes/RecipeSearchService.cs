@@ -113,7 +113,8 @@ public sealed class RecipeSearchService(AppDbContext db)
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
-        var pageCount = Math.Max(1, (total + SearchCriteria.PageSize - 1) / SearchCriteria.PageSize);
+        var pageCount = SearchCriteria.PageCountFor(total);
+        criteria = criteria.WithinResults(total);
 
         List<int> pageIds;
         if (criteria.Sort == SearchSort.Relevance && ranking is not null)
