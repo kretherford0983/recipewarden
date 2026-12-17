@@ -13,6 +13,9 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Rolled up the open Dependabot updates: SkiaSharp 4.159.0, AngleSharp 1.11.0, HtmlSanitizer 11.0.74,
   System.CommandLine 2.0.16, Microsoft.Playwright 1.65.2, xunit.v3 4.0.4, astral-sh/setup-uv v10.4.2 and ruff 0.17
   (all MIT or Apache-2.0, as before).
+- Later Dependabot updates (#67): HtmlSanitizer 11.0.88 with AngleSharp 1.11.1 (closes low-severity advisory
+  GHSA-q3v9-qgg7-jg88, where a URL in imported CSS could skip the allowed-schemes check) and Microsoft.Playwright
+  1.66.0 for the end-to-end tests (all MIT, as before).
 
 ### Source links open in a new tab (#58)
 - The source link on a recipe's page and print page opens the original site in a new tab (BR-10).
