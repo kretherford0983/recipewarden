@@ -123,6 +123,31 @@ public sealed class FR_SRCH_02_SearchFilterRulesTests
         SearchCriteria.Parse(new SearchInput { Page = "3" }).Skip.ShouldBe(48);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(24, 1)]
+    [InlineData(25, 2)]
+    [InlineData(48, 2)]
+    [InlineData(49, 3)]
+    public void Page_count_rounds_up_and_is_at_least_one(int total, int expected)
+    {
+        SearchCriteria.PageCountFor(total).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("2", 30, 2)]
+    [InlineData("99", 30, 2)]  // #69: past the end shows the last page, not an empty "Page 99 of 2"
+    [InlineData("5", 0, 1)]
+    [InlineData("1", 30, 1)]
+    public void A_page_past_the_end_becomes_the_last_page(string page, int total, int expected)
+    {
+        var c = SearchCriteria.Parse(new SearchInput { Page = page }).WithinResults(total);
+
+        c.Page.ShouldBe(expected);
+        c.Skip.ShouldBe((expected - 1) * SearchCriteria.PageSize);
+    }
+
     [Fact]
     public void Query_goes_through_the_fts_builder()
     {
