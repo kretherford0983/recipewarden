@@ -66,8 +66,7 @@ public sealed class FR_BKP_02_ScheduleServiceTests
         await using var s = await BackupTestScope.CreateAsync(clock);
         await s.CreateKeyAsync();
         var id = (await s.WithAsync(sp => sp.GetRequiredService<BackupScheduleService>().SaveAsync(null, Edit(s.Nas), Ct))).Schedule!.Id;
-        var marker = Path.Combine(s.Nas, BackupDestinationRules.MarkerFileName);
-        File.Delete(marker); // the share is "unmounted"
+        s.Mounts.Unmount(s.Nas); // the share is unmounted (#51)
 
         await s.WithAsync(async sp =>
         {
@@ -87,7 +86,7 @@ public sealed class FR_BKP_02_ScheduleServiceTests
         (await s.WithAsync(sp => sp.GetRequiredService<BackupScheduleService>().RunDueAsync(Ct))).ShouldBe(0);
 
         clock.Advance(TimeSpan.FromMinutes(1));
-        await File.WriteAllTextAsync(marker, "", Ct);
+        s.Mounts.Mount(s.Nas); // the share is back
         (await s.WithAsync(sp => sp.GetRequiredService<BackupScheduleService>().RunDueAsync(Ct))).ShouldBe(1);
         after = await s.WithAsync(sp => sp.GetRequiredService<AppDbContext>().BackupSchedules.AsNoTracking().SingleAsync(x => x.Id == id, Ct));
         after.RetryAttempt.ShouldBe(0);

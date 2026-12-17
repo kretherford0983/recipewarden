@@ -20,16 +20,17 @@ public sealed partial class FR_BKP_01_BackupPageTests : IClassFixture<FR_BKP_01_
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>A host with a second allowed folder ("the NAS") holding its marker file.</summary>
+    /// <summary>A host with a second allowed folder ("the NAS"), mounted (#51).</summary>
     public sealed class Factory : IDisposable
     {
         public Factory()
         {
             Nas = Path.Combine(Path.GetTempPath(), "rw-web-nas-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Nas);
-            File.WriteAllText(Path.Combine(Nas, BackupDestinationRules.MarkerFileName), "");
+            var mounts = new RecipeWarden.Tests.Shared.FakeMountTable().Mount(Nas);
             Host = new RecipeWardenFactory();
             Host.Settings["Backup:AllowedFolders:0"] = Nas;
+            Host.ExtraServices.Add(services => services.AddSingleton<RecipeWarden.Infrastructure.Backup.IMountTable>(mounts));
         }
 
         public string Nas { get; }

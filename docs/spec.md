@@ -1,6 +1,6 @@
-# RecipeWarden — Specification v0.32
+# RecipeWarden — Specification v0.35
 
-Version 0.32 · 2026-11-25
+Version 0.35 · 2026-12-13
 
 ## 1. Overview
 
@@ -91,6 +91,7 @@ Requirements carry stable IDs (FR = functional, NFR = non-functional) used by th
 | FR-IMP-11 | Second opinion on imported ingredients (ADR 0051): when the Python worker is available, each imported ingredient line is also read by the NLP parser; lines where the readings disagree on quantity, unit or food (BR-118) are marked on the review page with the other reading. The imported text is never changed automatically. | S |
 | FR-IMP-12 | (M10, ADR 0059) Site-specific extraction: for a URL whose host has a site-specific scraper, the scraper's reading is used when the JSON-LD/microdata reading is missing or incomplete (BR-117), while an Admin has site readers turned on (off by default); the review page names the method. | C |
 | FR-IMP-13 | (M8b, ADR 0058) Import from 1 to 4 photos (JPEG, PNG, WebP) through the AI parser (D-13): offered only when the AI parser is on and its model is marked as image-capable; photos are re-encoded without metadata before sending; the result validates as recipe-md v1 and goes to review with the photos shown; the photos can be kept with the recipe as recipe-card images (kept by default). | S |
+| FR-IMP-14 | (ADR 0063, #53) Import a recipe .zip — what the exporter writes (FR-EXP-02/03): recipe-md files with their `images/` — on the Import page (each recipe a draft to review, at most 25 per zip) and on Import AI response (saved as the variant, or the replaced original); the finish and step images it names are shown on review and saved with the recipe when ticked (ticked by default). | S |
 
 ### 3.3 Organization and search (ORG / SRCH)
 
@@ -201,10 +202,10 @@ Requirements carry stable IDs (FR = functional, NFR = non-functional) used by th
 | FR-BKP-06 | Restore at initialization: a fresh install can start from a backup instead of empty, either with install.sh --restore \<archive> or from the first-run setup page ("Start new" or "Restore from backup"). Used to move to a new host with more resources. | M |
 | FR-BKP-07 | Ad hoc restore at any time from the web UI (Admin) or from the server shell with recipewarden restore \<archive>, which works even when the web UI is down; the CLI stops the service, restores, migrates and restarts it. | M |
 | FR-BKP-08 | Allowed backup folders (PennyWarden BKP-CFG-001 to 003): the config file lists folders the app may write backups to (Backup:AllowedFolders), empty by default except the built-in local backup folder. Each entry must be an absolute path without control characters, outside /home, /root and /run/user (rejected with the reason), and a folder if it exists; a missing folder is a warning, not an error. Duplicates and trailing slashes are normalized. Only the server owner edits the list. | M |
-| FR-BKP-09 | sudo recipewarden apply-config (BKP-SVC-001): validates config without stopping anything; writes /etc/systemd/system/recipewarden.service.d/backup-folders.conf with one ReadWritePaths="-\<folder>" line per folder (removes it when the list is empty); never edits override.conf; daemon-reload, restart, wait for health, and restore the previous drop-in if health fails; prints what changed; audits before/after folders and the OS user; supports --dry-run and --no-restart. The installer calls the same command. | M |
+| FR-BKP-09 | sudo recipewarden apply-config (BKP-SVC-001): validates config without stopping anything; writes /etc/systemd/system/recipewarden.service.d/backup-folders.conf with one ReadWritePaths="-\<folder>" line per folder (removes it when the list is empty); never edits override.conf; daemon-reload, restart, wait for health, and restore the previous drop-in if health fails; prints what changed and each folder's mount source and type, with a warning for an added folder that is not mounted (#51); covers `Backup:LocalFolders` too; audits before/after folders and the OS user; supports --dry-run and --no-restart. The installer calls the same command. | M |
 | FR-BKP-10 | Destination from config, never from the request (BKP-APP-001/002): the schedule screen offers only listed folders and saves the matching config entry; with no folders listed it explains how to add one and run apply-config. | M |
 | FR-BKP-11 | Test button (BKP-APP-003): writes and deletes .recipewarden-write-test-\<random> in the chosen folder and reports success or the OS error with a hint ("Read-only file system" = run apply-config or restart; "Permission denied" = mount ownership). | M |
-| FR-BKP-12 | Mount check (BKP-APP-009): before every run and Test, the folder must contain the marker file .recipewarden-backup-target created by the server owner; if missing, fail with "The backup folder is not mounted or is the wrong location" and write nothing. | M |
+| FR-BKP-12 | Mount check (BKP-APP-009, #51, ADR 0064): before every run, Test and Health check, a folder other than the built-in one and `Backup:LocalFolders` must be on its own mount — not the filesystem holding `/` or the data directory, read from `/proc/self/mountinfo` after resolving symlinks; otherwise fail with "The backup folder is not mounted (it is on this server's own disk). Nothing was written." and write nothing. No marker file; old ones are ignored. `Backup:LocalFolders` lists folders deliberately on the server's disk: allowed like `Backup:AllowedFolders`, no mount check. | M |
 | FR-BKP-13 | Atomic writes (BKP-APP-004): write .\<name>.partial in the destination, then rename; remove the partial file on failure. | M |
 | FR-BKP-14 | Failure handling (BKP-APP-006): record the failed run, show Admins a banner, retry with backoff of 1, 2, 4 … hours (max 24); the next scheduled run still happens on time; a run missed while the app was stopped runs at the next start. | M |
 | FR-BKP-15 | Encrypted backups (BKP-APP-008): archives are encrypted before leaving the server with a key pair created at setup. The app keeps only the public key; the private key is protected by a passphrase and given to the Admin once as a downloadable recovery kit. Restore (web, CLI or install --restore) asks for the kit and passphrase. | M |
@@ -218,7 +219,7 @@ Requirements carry stable IDs (FR = functional, NFR = non-functional) used by th
 | FR-INST-03 | The same script upgrades in place (with a pre-upgrade backup) and uninstalls (keeping data unless `--purge`). | M |
 | FR-INST-04 | The installer creates the first admin account interactively, or from a one-time setup token shown in the console. | M |
 | FR-OPS-01 | Health endpoint for monitoring; structured logs to journald and rolling files. | M |
-| FR-OPS-02 | Admin health page: overall status; database size, WAL size, reclaimable free pages, last integrity check result and time, schema version, record counts; data volume total, used and free; space by category (database, images, import cache, backups, logs); backup volume free space and reachability; last successful backup age; app version, uptime, memory. | M |
+| FR-OPS-02 | Admin health page: overall status; database size, WAL size, reclaimable free pages, last integrity check result and time, schema version, record counts; data volume total, used and free; space by category (database, images, import cache, backups, logs); backup volume free space and reachability, with its mount source and type, or "not mounted" (#51); last successful backup age; app version, uptime, memory. | M |
 | FR-OPS-03 | Capacity tracking: a daily storage snapshot drives a 90-day growth chart and a "days until full" projection; configurable Warning and Critical thresholds raise a banner for Admins on every page and a clear recommendation (free space, add disk, or back up and restore to a larger host). | M |
 | FR-OPS-04 | Maintenance actions on the health page: run integrity check, VACUUM (compact) the database, purge expired import files and trash, open the "move to a new host" guide. | S |
 | FR-OPS-05 | Machine-readable status: /health/ready returns 503 when status is Critical (for Uptime Kuma or similar); optional outbound webhook (e.g. ntfy, Discord) on status change. | S |
@@ -258,7 +259,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 
 | ID | Rule |
 | --- | --- |
-| BR-10 | A recipe with source type Web must have a source URL and a display name; credit and link show on reading view, print and export, and cannot be hidden. |
+| BR-10 | A recipe with source type Web must have a source URL and a display name; credit and link show on reading view, print and export, and cannot be hidden; the link opens in a new tab (#58). |
 | BR-11 | Only an Admin can change a Web recipe's source type to another type, e.g. Personal when heavily adapted (any change away from Web, so the credit cannot be hidden by another route), and the change is audit-logged. |
 | BR-12 | Copying a source image requires the user to tick the opt-in on that import; the image's original URL is stored with it. |
 | BR-13 | Imported HTML is never stored or rendered as HTML: text is extracted and stored as plain text or restricted Markdown. |
@@ -278,6 +279,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 | BR-134 | (ADR 0062) Under a Yield, Makes or Servings heading a line is that fact without a keyword; other lines there go to the notes. In a yield, "approximately", "approx.", "roughly", "around", "about" and "~" read as "about", and words after "of" following the unit are dropped ("Approximately 1 1/2 cups of sauce" → "about 1 1/2 cups"). Time headings accept a bare "10 minutes" and "~10 minutes". |
 | BR-135 | (FR-SCL-06, ADR 0062) When an import states no yield, the review prefills Makes with the BR-111 estimate in US cups (Tbsp under ¼ cup, quarts from 8 cups, to ½, ⅓ or ¼) and warns, naming what was not counted; no estimate when nothing counts or more than half the lines with an amount do not. Saved unchanged it is an Estimated yield; changed, it is Entered. |
 | BR-136 | (FR-IMP-09, ADR 0062) The AI parser is asked for `yield:` only when the text states it, and for one recipe-md document per recipe or version (a batch size goes in the notes); every valid document becomes a draft. "Re-parse with AI" on one draft keeps the document whose title matches it (same title, else most title words in common, else the first). An AI yield that is not an amount becomes a remark. |
+| BR-137 | (FR-IMP-14, ADR 0063) recipe-md image references (`image:` and the first `![…](path)` under a step) are resolved only inside the zip, relative to the recipe file's folder; web addresses, absolute paths and paths above the zip's root are never opened. A missing or refused image is a review warning naming the path, never a failed import; a plain .md that names images is told to import the .zip. On save, a step image goes to the step with the same text, else the same position when the step count is unchanged, else it is left out with a notice. |
 
 ### 4.3 Scaling and conversion
 
@@ -480,8 +482,8 @@ The app is internet-reachable through the tunnel, so it is built as a public web
 
 | ID | Rule |
 | --- | --- |
-| SEC-50 | Allow-list by extension and magic bytes: .md/.txt, .docx, .pdf, .jpg/.png/.webp. Macro formats (.docm) and legacy .doc are refused. Photo import (FR-IMP-13) uses the image allow-list; HEIC is refused with a message asking for JPEG. |
-| SEC-51 | Size caps: documents 20 MB, images 10 MB; .docx decompressed size capped at 50 MB and 2,000 entries (zip-bomb guard). |
+| SEC-50 | Allow-list by extension and magic bytes: .md/.txt, .docx, .pdf, .zip (recipe export, FR-IMP-14), .jpg/.png/.webp. Macro formats (.docm) and legacy .doc are refused. Photo import (FR-IMP-13) uses the image allow-list; HEIC is refused with a message asking for JPEG. |
+| SEC-51 | Size caps: documents 20 MB, images 10 MB; .docx decompressed size capped at 50 MB and 2,000 entries (zip-bomb guard). A recipe .zip (FR-IMP-14): 50 MB, at most 2,000 entries and 200 MB unpacked (declared and counted while reading), no encrypted entries, entry names checked as SEC-54, each recipe file 20 MB and image 10 MB; nothing is extracted except re-encoded images (SEC-52). |
 | SEC-52 | Images are decoded and re-encoded (strips EXIF/GPS and any payload), resized to max 2400 px, stored under random names outside the web root, served through a controller with `X-Content-Type-Options: nosniff`. The same re-encoding applies to photos kept from a photo import (SEC-48). |
 | SEC-53 | PDFs are parsed for text only; embedded JavaScript, forms and attachments are ignored. |
 | SEC-54 | Restore archives are validated before extraction: no absolute paths or `..` entries (zip-slip), size caps, manifest checksums. |
@@ -659,8 +661,8 @@ Three zones: public reading pages, `/manage` for editors, `/admin` for admins. T
 | `/manage/staples` | The household staples list: add, edit, remove; kitchen locations (FR-SHOP-05, BR-49) | Editor |
 | `/manifest.webmanifest`, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`, `/icons/*` | Web app manifest and icons (UX-15, ADR 0060) | Anonymous |
 | `/manage/recipes/new`, `/manage/recipes/{id}/edit` | Recipe editor | Editor |
-| `/manage/import` | Import from a URL, pasted text or HTML, files (ADR 0024) or photos when FR-IMP-13 applies (ADR 0058); imports waiting for review | Editor |
-| `/manage/import/{id}/review` | Review an import in the editor form, then save or discard (ADR 0025); a photo import's photos through `?handler=Photo&n=` (ADR 0058) | Editor |
+| `/manage/import` | Import from a URL, pasted text or HTML, files including a recipe .zip (ADR 0024, ADR 0063) or photos when FR-IMP-13 applies (ADR 0058); imports waiting for review | Editor |
+| `/manage/import/{id}/review` | Review an import in the editor form, then save or discard (ADR 0025); a photo import's photos through `?handler=Photo&n=` (ADR 0058); a zip import's images through `?handler=ZipImage&n=` (ADR 0063) | Editor |
 | `/manage/kitchen` | Kitchen inventory: add, presets, retire, restore (W5) | Editor |
 | `/manage/recipes/{id}/suggestions` | Dismiss or save a suggestion to the recipe (ADR 0017) | Editor |
 | `/manage/recipes/{id}/cooked` | "I made this": last cooked and a measured yield (ADR 0019) | Editor |
@@ -678,7 +680,7 @@ Three zones: public reading pages, `/manage` for editors, `/admin` for admins. T
 | `/health` | Liveness ("ok" only) | Anonymous |
 | `/media/{id}`, `/media/{id}/thumb` | Image delivery (WebP). Anonymous for images of published recipes; other images need Editor, else 404 (ADR 0022) | Anonymous |
 | /recipes/{slug}/export-ai, /collections/{slug}/export-ai, /recipes/export-ai | Export for AI (goal picker, include-inventory option, download or copy); GET only; readers get published recipes; collection and all share the search rate limit (ADR 0033) | Anonymous |
-| /manage/import/ai-response | Paste or upload AI reply, diff, save as variant (draft by default), publish it, or replace the original (ADR 0033) | Editor |
+| /manage/import/ai-response | Paste or upload AI reply (or a recipe .zip with images, ADR 0063), diff, save as variant (draft by default), publish it, or replace the original (ADR 0033); a zip's images through `?handler=ZipImage&zip=&block=&n=` | Editor |
 | /docs/recipe-md.schema.json | JSON Schema for recipe-md v1 front matter (FR-EXP-06), a static file | Anonymous |
 | /admin/health | Health and capacity dashboard, maintenance actions; Python switch and site-reader switch (ADR 0059) | Admin |
 | /health/ready | Readiness: 200 OK or Warning, 503 Critical (no details) | Anonymous |
@@ -762,7 +764,7 @@ SQLite via EF Core 10 with code-first migrations applied at startup. Images live
 | ShoppingStapleCheck | ShoppingListId, ItemKey, Answer (Have/Need), At | BR-44. |
 | Staple | Id, FoodId (null for a household item), Name, NormalizedName (unique), Location, Restock, Section, LastRestockedAt, CreatedAt | FR-SHOP-05, ADR 0057. A food is a staple when Food.IsPantryStaple is set; this row holds its details. |
 | ShoppingListName | Id, Name, NormalizedName, LastUsedAt | Remembered names for "Start again" (ADR 0028). |
-| ImportJob | Id, BatchId, SourceKind (Url/Paste/Markdown/Text/Docx/Pdf/Photo), SourceRef, Status (Review/Saved/Discarded), RawPath, ParsedJson, WarningsJson, ImageUrl, CopyImage, PhotoCount, KeepPhotos, DuplicateOfRecipeId, CreatedRecipeId, CreatedById, CreatedAt, UpdatedAt | One job per recipe found; a file's recipes share a BatchId. Jobs and raw payloads (`<data>/imports`) kept 30 days (FR-IMP-08, ADR 0024/0025). A photo import keeps `photo-<n>.jpg` (the copy sent, SEC-48) and `photo-<n>.webp` (SEC-52) in its batch folder (ADR 0058). |
+| ImportJob | Id, BatchId, SourceKind (Url/Paste/Markdown/Text/Docx/Pdf/Photo/Zip), SourceRef, Status (Review/Saved/Discarded), RawPath, ParsedJson, WarningsJson, ImageUrl, CopyImage, PhotoCount, KeepPhotos, DuplicateOfRecipeId, CreatedRecipeId, CreatedById, CreatedAt, UpdatedAt | One job per recipe found; a file's recipes share a BatchId. Jobs and raw payloads (`<data>/imports`) kept 30 days (FR-IMP-08, ADR 0024/0025). A photo import keeps `photo-<n>.jpg` (the copy sent, SEC-48) and `photo-<n>.webp` (SEC-52) in its batch folder (ADR 0058). A zip import (FR-IMP-14) keeps each recipe file as its raw payload and its re-encoded images as `zip-<n>.webp`; KeepPhotos is "Save the images from the zip". An Import AI response zip has a batch folder with no job, holding `blocks.json` and its images (ADR 0063). |
 | AspNet\* tables | Identity users, roles, claims, tokens | Standard Identity schema. |
 | UserPreference | UserId, Theme, Units, DefaultScale | Units: as written, US, metric or weight (ADR 0014). |
 | AuditEntry | Id, At, UserId, UserName, Action, EntityType, EntityId, Ip, DetailsJson | Append-only. UserName keeps the email (or "system", "anonymous", "cli:&lt;user&gt;") when an account is deleted; details hold changed property names, never values (ADR 0041). |
@@ -796,7 +798,7 @@ flowchart LR
   end
   I -- "HTTPS, SSRF-guarded" --> R["Recipe websites"]
   I -. "optional, off by default" .-> AI["AI provider<br/>Claude API or local model"]
-  I --> N["NAS share<br/>allowed folder + marker file"]
+  I --> N["NAS share<br/>allowed folder, mount checked"]
 ```
 
 Inbound requests only arrive through cloudflared to Kestrel on its configured IP and port, which accepts connections only from the tunnel host; the only outbound calls are guarded recipe imports and, when enabled, the optional AI parser.
@@ -900,7 +902,7 @@ Restore at install: `--restore <archive>` validates the archive before touching 
 
 ### 9.6 Backups
 
-A hosted service evaluates the cron schedule every minute. A run uses the SQLite online backup API into a temp file, verifies `integrity_check`, adds media, config and `manifest.json`, writes `backup-YYYYMMDD-HHMMSS.tar.gz`, records SHA-256, encrypts it, checks the destination's marker file, writes it atomically to the schedule's allowed folder, then applies retention (BR-61). CI restores a fresh backup into a clean instance on every build (NFR-07).
+A hosted service evaluates the cron schedule every minute. A run uses the SQLite online backup API into a temp file, verifies `integrity_check`, adds media, config and `manifest.json`, writes `backup-YYYYMMDD-HHMMSS.tar.gz`, records SHA-256, encrypts it, checks that the destination is mounted (FR-BKP-12), writes it atomically to the schedule's allowed folder, then applies retention (BR-61). CI restores a fresh backup into a clean instance on every build (NFR-07).
 
 **Health monitor.** A second hosted service takes the daily storage snapshot, runs the database quick/integrity checks, measures each volume with `DriveInfo` on the real mount points of the data and backup directories, evaluates BR-80–85, stores results, and posts to the optional webhook on status change. The health page renders the 90-day growth as a chart drawn server-side (no third-party scripts, NFR-09).
 
@@ -931,16 +933,17 @@ The leading `-` lets the service start when a share is not mounted. The installe
 
 1. Create the mount point: `sudo mkdir -p /mnt/nas/recipewarden`.
 2. Mount the share owned by the service account, e.g. `/etc/fstab`: `//nas/backups/recipewarden /mnt/nas/recipewarden cifs credentials=/etc/recipewarden-nas.cred,uid=recipewarden,gid=recipewarden,file_mode=0600,dir_mode=0700,_netdev,nofail,x-systemd.automount 0 0` (credentials file 0600 root). For NFS, make the export writable by the service UID.
-3. Create the marker: `sudo -u recipewarden touch /mnt/nas/recipewarden/.recipewarden-backup-target`.
-4. Add the folder to `Backup:AllowedFolders`.
-5. Apply: `sudo recipewarden apply-config`.
-6. In the app: create a schedule, choose the folder, press Test, save, and Run now once.
+3. Add the folder to `Backup:AllowedFolders` (a folder deliberately on the server's disk goes in `Backup:LocalFolders`).
+4. Apply: `sudo recipewarden apply-config`; it lists each folder's mount and warns if one is not mounted.
+5. In the app: create a schedule, choose the folder, press Test, save, and Run now once.
+
+No marker file is needed (FR-BKP-12, ADR 0064).
 
 If the share was mounted after the service started and Test reports "Read-only file system", restart the service. Off-site copies (e.g. Synology Hyper Backup to another NAS) are configured outside the app.
 
 ### 9.7 Markdown exchange format (recipe-md v1)
 
-Used for export and for lossless re-import (FR-EXP-02, FR-IMP-04). Optional front-matter keys keep every editable field: `total_minutes`, `precision: true`, `pan`, `finished_density`; servings and times may be ranges written "6-8". Several recipes may follow each other in one file, each with its own front matter. The reader and writer are in Core (ADR 0025). An optional "## Changes" section after Notes is accepted on import (written by AI assistants per BR-95) and is stored in the variant's notes.
+Used for export and for lossless re-import (FR-EXP-02, FR-IMP-04). Optional front-matter keys keep every editable field: `total_minutes`, `precision: true`, `pan`, `finished_density`; servings and times may be ranges written "6-8". Several recipes may follow each other in one file, each with its own front matter. The reader and writer are in Core (ADR 0025). An optional "## Changes" section after Notes is accepted on import (written by AI assistants per BR-95) and is stored in the variant's notes. Image lines (`image:` and `![…](path)` under a step) are read on import and used when the file comes in a .zip that holds the images (FR-IMP-14, BR-137).
 
 ```markdown
 ---
@@ -1083,8 +1086,9 @@ This matrix seeds `docs/traceability.md` in the repo. Test classes are named aft
 | FR-IMP-11 | BR-118, BR-119 | `SecondOpinionRules`, `ImportService`, review page | Core, Infra (corpus), Web | AC-104 |
 | FR-IMP-12 (M10) | BR-117 | Site reader in the URL import order, behind an Admin switch (ADR 0059) | M10 | AC-110 to AC-112, AC-131 |
 | FR-IMP-13 | BR-128 to BR-131; SEC-48, SEC-50, SEC-52 | AiProtocol image parts, PhotoImportRules (Core), ImageEncoder.ForAi, ImportService.StartPhotosAsync, RecipeCardImage, `/manage/import` photo form, review photos, `/admin/ai` image test | Core PhotoImportRules; Importers AiProtocol; Infra PhotoImport; Web PhotoImport | AC-126 to AC-130 |
+| FR-IMP-14 | BR-137; SEC-50, SEC-51, SEC-52, SEC-54 | RecipeZipRules, RecipeMarkdown image refs (Core), UploadValidator.CheckZip, RecipeZip, ZipImageService, ImportService and AiExchangeService zip reading; `/manage/import`, review and AI response pages | Core RecipeZipRules; Infra ZipImport; Web ZipImportPage | AC-145 to AC-149 |
 | FR-OPS-06 | BR-119; SEC-90–95; NFR-10 | `PythonWorker`, health section, CLI `python-selftest`, `import-compare` | Infra, Web, Cli, pytest, smoke and installer tests | AC-103, AC-105 to AC-109 |
-| FR-BKP-08 to 15 | BR-60–62; SEC-70, SEC-74, SEC-75 | Backup:AllowedFolders, apply-config, systemd drop-in, BackupSchedule, marker check, encryption (9.6.1) | Cli.Tests ApplyConfig; Infra.Tests BackupDestination, Retention, Encryption; installer container tests | AC-86, AC-87, AC-88, AC-89 |
+| FR-BKP-08 to 15 | BR-60–62; SEC-70, SEC-74, SEC-75 | Backup:AllowedFolders, apply-config, systemd drop-in, BackupSchedule, mount check (MountRules, ADR 0064), encryption (9.6.1) | Cli.Tests ApplyConfig; Infra.Tests BackupDestination, Retention, Encryption; installer container tests | AC-86, AC-87, AC-88, AC-89 |
 
 ## 11. Acceptance criteria
 
@@ -1116,6 +1120,11 @@ Each criterion is written Given / When / Then and becomes at least one automated
 | AC-142 | Given an import of 3 lb chicken wings, 2 eggs and 1/2 cup hot sauce with no yield, then Makes stays empty. |
 | AC-143 | Given an AI reply with two recipe-md documents (two versions, each with `yield:`), then two drafts are made with their yields; "Re-parse with AI" on the second draft of a two-version batch keeps the second version. |
 | AC-144 | Given any import review, then the editor form is a card, Save draft, Publish and Discard this import are in its sticky bar inside the card edges (also when AI-parsed), Discard posts with an antiforgery token, and the Import options box shows only when it has an option. |
+| AC-145 | Given a single-recipe export .zip, when it is imported, then the review page has every field the .md holds, its finish image and its step images on the right steps, and after Save the recipe has them (round trip with FR-EXP-02). |
+| AC-146 | Given a bulk export .zip of three recipes, when it is imported, then there are three review jobs in one batch, each with its own images. |
+| AC-147 | Given a zip whose .md names an image that is missing or not an image, when it is imported, then the recipe imports with a warning naming the path, and unticking "Save the images" saves it without images. |
+| AC-148 | Given a zip with a `../` or absolute entry, an encrypted entry, more than 2,000 entries, more than 200 MB unpacked or more than 25 recipes, when it is imported, then it is refused with a clear message and no job or file is written. |
+| AC-149 | Given Import AI response and a recipe .zip, when a block is saved as a variant with "Save the images" ticked, then the variant has the zip's finish and step images. |
 | AC-120 | Given two recipes titled "Chocolate Custard" and "Vanilla Custard" with overlapping ingredients at double amounts, then both are imported as separate drafts. |
 | AC-17 | Given the AI parser is disabled, then no request is made to any AI host during any import (asserted by test). Given it is enabled with the Claude provider, when a blog-prose fixture with no structure is imported, then a draft with ingredients and steps reaches the review screen with AI-parsed fields marked, and nothing is saved until the user confirms. |
 | AC-18 | Given an OpenAI-compatible endpoint at 192.168.1.50:11434 is configured, then calls to it succeed while any other private address is still refused; the saved API key never appears in the UI, logs or audit; when the monthly cap is reached, AI parsing pauses with a message and the rules-based parser is used; a model reply containing HTML or script is stored as inert text. |
@@ -1224,7 +1233,7 @@ Each criterion is written Given / When / Then and becomes at least one automated
 | AC-100 | Given `recipewarden admin create` or the installer's `--admin-email` with an invalid email (e.g. `name@#example.com`, `name@example`, `na..me@example.com`), then it stops with a message quoting the address and the reason before asking for a password or writing anything. Given an email that already has an account (any letter case), then the CLI stops with "already exists" before asking for a password. Valid emails are plain ASCII: letters, digits and . _ + - before the @ (no leading, trailing or double dot, at most 64 characters), dot-separated labels of letters, digits and hyphens after it ending in a letters-only top-level domain, at most 254 characters in all. |
 | AC-86 | (PennyWarden AC-BKP-001 to 004) A relative path, or one under /home, /root or /run/user, makes apply-config fail with nothing changed; a missing folder is a warning and the service still starts; the drop-in has exactly one ReadWritePaths="-\<folder>" per listed folder and is removed for an empty list; if health fails after apply-config, the previous drop-in is restored. |
 | AC-87 | (AC-BKP-005, 006) Saving a schedule whose destination is not in the allowed list is refused and the saved value is always the config entry; Test on a writable listed folder succeeds and leaves no probe file; on a read-only folder it reports the OS error with the hint. |
-| AC-88 | (AC-BKP-007 to 009) An interrupted backup leaves no file with the final name; retention never deletes a file it did not write; with the marker file missing (share unmounted), the run fails and nothing is written. |
+| AC-88 | (AC-BKP-007 to 009) An interrupted backup leaves no file with the final name; retention never deletes a file it did not write; with the share unmounted (its folder on the server's own disk, #51), the run fails and nothing is written. |
 | AC-89 | (AC-BKP-010) A failed run shows the Admin banner and is retried after 1 hour, then 2, then 4; the next scheduled run still occurs on time; a run missed while the service was stopped runs at the next start. A backup archive cannot be read without the recovery kit and passphrase, and a restore with the wrong passphrase changes nothing. |
 
 ### 11.8 Python adapters (M9, M10)
@@ -1325,6 +1334,9 @@ Reuse this shape per milestone: "Start M<n> from section 9.10. In scope: <IDs>. 
 
 ## Changelog
 
+- v0.35 (2026-12-13): BR-10 — the source link opens in a new tab on the recipe and print pages (#58).
+- v0.34 (2026-12-13): Backup mount check (ADR 0064, #51). FR-BKP-12 — the kernel's mount table replaces the marker file; `Backup:LocalFolders` for folders deliberately on the server's disk (owner, after comparing with PennyWarden). FR-BKP-09 — apply-config lists each folder's mount and warns when one is not mounted. FR-OPS-02 — Health shows the mount source or "not mounted". AC-88 — "with the share unmounted". 9.6 setup drops the marker step.
+- v0.33 (2026-12-13): Recipe .zip import (ADR 0063, #53). FR-IMP-14 — import an export .zip with its images on the Import page and Import AI response, at most 25 recipes per zip (owner). BR-137 — image references resolved inside the zip only; warnings, never failures; step images follow their step text. SEC-50 adds .zip; SEC-51 zip caps. 7.2 `?handler=ZipImage` on the review and AI response pages; 8.5 ImportJob SourceKind Zip and the batch folder's `zip-<n>.webp`; 9.7 image lines are read on import. AC-145 to AC-149.
 - v0.32 (2026-11-25): Owner testing (ADR 0062). FR-IMP-04 — several versions of one recipe under one title. BR-133 — versions become drafts, a batch section inside one is folded; BR-134 — loose yield words and facts under Yield and time headings; BR-135 — an unstated Makes is prefilled with the ingredient estimate and saved as Estimated; BR-136 — the AI parser asks for the stated yield and one document per version, and re-parse keeps the matching version. AC-138 to AC-144 (AC-144: the review page's action bar).
 - v0.31 amendment (2026-11-25): AC-109 widened: `import-compare --url` compares a given page (owner: to try sites whose imports failed).
 - v0.31 (2026-11-25): BR-56 — markings on cups, spoons and jugs, used by the display planner (ADR 0018 amendment 1); AC-135. BR-57 — one measure of each size is enough; retiring the only measure of a size asks first (ADR 0018 amendment 1); AC-136. BR-132 — two versions of an ingredient group: keep one and drop, move to notes, or split (ADR 0056 amendment 1, D3 accepted); AC-137.

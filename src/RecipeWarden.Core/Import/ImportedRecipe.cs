@@ -14,6 +14,9 @@ public enum ImportSourceKind
 
     /// <summary>FR-IMP-13: photos read by the AI parser (ADR 0058).</summary>
     Photo,
+
+    /// <summary>FR-IMP-14: a recipe-md file read from an export .zip, with its images (ADR 0063).</summary>
+    Zip,
 }
 
 /// <summary>How the recipe was found in the source (FR-IMP-01 order, then the file importers).</summary>
@@ -85,9 +88,33 @@ public sealed record ImportedRecipe
     /// <summary>BR-125: other batch sizes of this recipe from the same file, folded into <see cref="Notes"/>.</summary>
     public IReadOnlyList<FoldedBatch> FoldedBatches { get; init; } = [];
 
+    /// <summary>
+    /// FR-IMP-14, BR-137: the finish and step images a recipe-md file names (<c>image:</c> and <c>![…](path)</c> under a
+    /// step), as written in the file. Only a zip import can resolve them.
+    /// </summary>
+    public RecipeImageRefs? ImageRefs { get; init; }
+
+    /// <summary>
+    /// FR-IMP-14, ADR 0063: the images found in the zip, re-encoded (SEC-52) into the import's batch folder; each path
+    /// is a file name there (<c>zip-3.webp</c>). Saved with the recipe when the box is ticked.
+    /// </summary>
+    public RecipeImageRefs? ZipImages { get; init; }
+
     /// <summary>Notes about the extraction itself, e.g. a yield that could not be used.</summary>
     public IReadOnlyList<string> Remarks { get; init; } = [];
 
     /// <summary>Whether anything recipe-like was found (a title alone is not enough).</summary>
     public bool HasContent => !string.IsNullOrWhiteSpace(Ingredients) || !string.IsNullOrWhiteSpace(Steps);
+}
+
+/// <summary>A step's image: the step's 0-based position and its text when read (to find it again after edits).</summary>
+public sealed record StepImageRef(int Index, string StepText, string Path);
+
+/// <summary>FR-IMP-14: a recipe's finish image and step images, as paths.</summary>
+public sealed record RecipeImageRefs(string? Finish, IReadOnlyList<StepImageRef> Steps)
+{
+    public bool IsEmpty => Finish is null && Steps.Count == 0;
+
+    /// <summary>Every path, finish first, then the steps in order.</summary>
+    public IReadOnlyList<string> All => (Finish is null ? Steps.Select(s => s.Path) : Steps.Select(s => s.Path).Prepend(Finish)).ToList();
 }

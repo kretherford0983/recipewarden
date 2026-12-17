@@ -3,7 +3,7 @@
 Modelled on PennyWarden's flow, without the `test` branch: `develop` builds are the test builds (ADR 0004).
 
 ```
- feature/m1-recipes ──┐
+ feature/51-…       ──┐
  feature/...        ──┼─► develop ──► main
  dependabot/...     ──┘
  hotfix/...  ─────────────────────► main   (then back-merged into develop)
@@ -30,10 +30,12 @@ systemd unit, `build-info.json`), plus `install.sh`, `build-info.json` and `SHA2
 - A version is released once. After a release, `develop` builds are packaged but not published until the version is bumped.
 
 ## Day-to-day flow
-1. **Start work**: branch `feature/<milestone-or-change>` from an up-to-date `develop`. The first feature of a new
+1. **Start work**: branch `feature/<issue>-<slug>` (e.g. `feature/51-backup-mount-check`) from an up-to-date
+   `develop`; a milestone with no issue uses `feature/<milestone>`. The first feature of a new
    release bumps `<VersionPrefix>` and adds `## <version> — unreleased` to `CHANGELOG.md`.
 2. **Push** the branch → `ci` runs.
-3. **Pull request feature → develop**; merge with **Squash** when green. The build publishes `v<version>-dev.<n>`.
+3. **Pull request feature → develop** with `Closes #<issue>` at the top of the description (the issue closes when
+   the squash commit lands); merge with **Squash** when green. The build publishes `v<version>-dev.<n>`.
 4. **Test**: run the install command from that pre-release's notes on the test host (docs/install.md).
 5. **Release**: pull request **develop → main**, merge with **Create a merge commit**. The build publishes `v<version>`
    (notes = that version's CHANGELOG section) and removes the development pre-releases of that version and every earlier one (dev builds of a later version stay).
@@ -56,3 +58,13 @@ request you don't want; add an `ignore` rule to skip a version for good. Dependa
    - Require status checks, **up to date** before merging: **`test`** only. It is the `ci` job that passes when
      every other job (promotion rules, build and tests, dependency checks, secrets, installer matrix) passed (ADR 0006).
 4. **Actions → General → Workflow permissions**: *Read repository contents* (the release job asks for write itself).
+
+## Issues and labels
+Work is tracked in GitHub Issues, set up like PennyWarden's. **New issue** offers Bug, Enhancement and Feature
+templates (each applies its label) and a blank issue for notes and questions. An issue gets one type label —
+`bug`, `enhancement` ("an enhancement, change, improvement to existing functionality") or `feature` ("new
+functionality that does not exist today") — plus one or more area labels. Each area label's description names the
+spec section it covers: `Recipes` (3.1), `Import` (3.2), `Search` (3.3), `Print & Export` (3.4), `Scaling` (3.5),
+`Inventory` (3.6), `Shopping List` (3.7), `Nutrition` (3.8), `UI` (3.9), `Accounts` and `Admin` (3.10), `Backup`
+(3.11), `Install & Ops` (3.12), `Security` (section 5), `AI`, `Testing` (9.9). `deferred` and `lowest priority`
+mark backlog items. Spec milestones (9.10) are not mirrored as GitHub milestones.

@@ -36,6 +36,12 @@ public sealed record VolumeUsage(string Label, string Path, long TotalBytes, lon
 {
     public long UsedBytes => TotalBytes - FreeBytes;
 
+    /// <summary>FR-OPS-02 (#51): the share or disk holding a backup folder, e.g. "//nas/backups (cifs)", when known.</summary>
+    public string? Mount { get; init; }
+
+    /// <summary>FR-BKP-12 (#51): a backup folder that is on the server's own disk because its share is not mounted.</summary>
+    public bool NotMounted { get; init; }
+
     public decimal FreePercent => TotalBytes <= 0 ? 0m : Math.Round(FreeBytes * 100m / TotalBytes, 1);
 }
 
@@ -73,13 +79,19 @@ public static class HealthRules
         ArgumentNullException.ThrowIfNull(volume);
         ArgumentNullException.ThrowIfNull(thresholds);
         var name = "Disk: " + volume.Label;
+        if (volume.NotMounted)
+        {
+            return new HealthCheck(name, HealthStatus.Critical, Backup.MountRules.NotMountedHealth(volume.Path));
+        }
+
         if (volume.TotalBytes <= 0)
         {
-            return new HealthCheck(name, HealthStatus.Critical, $"{volume.Path} could not be measured (not mounted?).");
+            return new HealthCheck(name, HealthStatus.Critical, $"{volume.Path} could not be measured.");
         }
 
         var pct = volume.FreeBytes * 100m / volume.TotalBytes;
-        var text = string.Create(CultureInfo.InvariantCulture, $"{FormatBytes(volume.FreeBytes)} free of {FormatBytes(volume.TotalBytes)} ({volume.FreePercent:0.#}% free)");
+        var text = string.Create(CultureInfo.InvariantCulture, $"{FormatBytes(volume.FreeBytes)} free of {FormatBytes(volume.TotalBytes)} ({volume.FreePercent:0.#}% free)")
+            + (volume.Mount is null ? string.Empty : " on " + volume.Mount);
         if (pct < thresholds.CriticalPercent || volume.FreeBytes < thresholds.CriticalBytes)
         {
             return new HealthCheck(name, HealthStatus.Critical, text);

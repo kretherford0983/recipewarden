@@ -48,6 +48,10 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
         {
             PhotoError = Infrastructure.Import.ImportService.ImageNotCopied + ". Add a photo below.";
         }
+        else if (image == "zip")
+        {
+            PhotoError = Core.Import.RecipeZipRules.ImagesNotPlaced;
+        }
 
         SetCurrent(current);
         Input = RecipeInput.From(current.Edit, current.Version);

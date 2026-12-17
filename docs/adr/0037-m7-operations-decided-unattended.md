@@ -20,7 +20,7 @@ recorded. ADR 0038 to 0041 hold the larger decisions; this ADR holds the smaller
    (Cronos, MIT). Retention is four integer columns rather than `RetentionJson`, so it can be queried and validated.
 4. **Built-in folder marker**: `<data>/backups` is always allowed (FR-BKP-08) and lives inside the data directory,
    so the app (and the installer) create its `.recipewarden-backup-target` marker. Every other folder's marker is
-   created by the server owner, as FR-BKP-12 says.
+   created by the server owner, as FR-BKP-12 says. *Superseded by ADR 0064 (#51): no marker; the mount is checked.*
 5. **Off-server backups must be encrypted**: until the key exists, backups can only go to the built-in folder
    (unencrypted, 0600, on the server). Saving a schedule to any other folder needs the key first. This reads
    FR-BKP-15 ("encrypted before leaving the server") literally and keeps the installer's pre-upgrade backup possible

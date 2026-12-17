@@ -43,8 +43,12 @@ public abstract class RecipeListPageModel(RecipeSearchService search, TagService
     [BindProperty(SupportsGet = true, Name = "unverified")]
     public string? IncludeUnverified { get; set; }
 
-    [BindProperty(SupportsGet = true, Name = "page")]
-    public string? PageNumber { get; set; }
+    /// <summary>
+    /// The <c>?page=</c> value. Read from the query string in <see cref="LoadAsync"/>, not model-bound: in Razor Pages
+    /// "page" is also a route value (the page's name, e.g. "/Recipes/Index") and route values bind first, which kept
+    /// every list on page 1 (#69).
+    /// </summary>
+    public string? PageNumber { get; private set; }
 
     /// <summary>Editors only: "draft" lists drafts (ADR 0009); ignored for everyone else.</summary>
     [BindProperty(SupportsGet = true, Name = "status")]
@@ -63,6 +67,7 @@ public abstract class RecipeListPageModel(RecipeSearchService search, TagService
     protected async Task LoadAsync(string? fixedTag = null, string? fixedCollection = null)
     {
         var ct = HttpContext.RequestAborted;
+        PageNumber = Request.Query["page"].FirstOrDefault();
         CanEdit = await permissions.CanEditAsync(User);
         ShowingDrafts = CanEdit && string.Equals(Status, "draft", StringComparison.Ordinal);
 

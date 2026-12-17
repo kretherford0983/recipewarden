@@ -153,10 +153,23 @@ The app only writes to folders you list, and never mounts anything itself (secti
 2. Mount the share owned by the service account, e.g. in `/etc/fstab`:
    `//nas/backups/recipewarden /mnt/nas/recipewarden cifs credentials=/etc/recipewarden-nas.cred,uid=recipewarden,gid=recipewarden,file_mode=0600,dir_mode=0700,_netdev,nofail,x-systemd.automount 0 0`
    (credentials file 0600 root). For NFS, make the export writable by the service UID.
-3. The marker: `sudo -u recipewarden touch /mnt/nas/recipewarden/.recipewarden-backup-target`
-4. Add the folder to `Backup:AllowedFolders` in `/etc/recipewarden/appsettings.Production.json`.
-5. `sudo recipewarden apply-config` (opens the folder in the service sandbox, restarts, checks health).
-6. In the app: add a schedule to that folder, press **Test folder**, save, and **Run now** once.
+3. Add the folder to `Backup:AllowedFolders` in `/etc/recipewarden/appsettings.Production.json`.
+4. `sudo recipewarden apply-config` (opens the folder in the service sandbox, restarts, checks health). It prints
+   each folder's share, e.g. `/mnt/nas/recipewarden: //nas/backups/recipewarden (cifs)`, and warns if one is not
+   mounted.
+5. In the app: add a schedule to that folder, press **Test folder**, save, and **Run now** once.
+
+No marker file is needed: before every backup the app checks that the folder is really on the share. If the share
+has dropped, the folder is just an empty directory on this server's disk, and the backup stops with "The backup
+folder is not mounted" instead of filling the disk. A `.recipewarden-backup-target` file left by an earlier version
+is ignored and can be deleted.
+
+A second folder that is deliberately on this server's disk (not a share) goes in `Backup:LocalFolders` instead, then
+`sudo recipewarden apply-config`; those folders skip the mount check:
+
+```json
+"Backup": { "AllowedFolders": [ "/mnt/nas/recipewarden" ], "LocalFolders": [ "/srv/recipewarden-backups" ] }
+```
 
 If Test says "Read-only file system" after mounting the share, restart the service.
 

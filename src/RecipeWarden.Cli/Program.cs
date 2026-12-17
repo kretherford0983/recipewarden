@@ -115,11 +115,14 @@ root.Subcommands.Add(internalAudit);
 var dryRun = new Option<bool>("--dry-run") { Description = "Validate and show what would change; change nothing" };
 var noRestart = new Option<bool>("--no-restart") { Description = "Write the drop-in and reload systemd, but do not restart" };
 var noReload = new Option<bool>("--no-reload") { Description = "Write the drop-in only; do not reload or restart systemd" };
-var applyConfig = new Command("apply-config", "Open Backup:AllowedFolders in the service sandbox (FR-BKP-09)") { dryRun, noRestart, noReload };
+var applyConfig = new Command("apply-config", "Open Backup:AllowedFolders and Backup:LocalFolders in the service sandbox (FR-BKP-09)") { dryRun, noRestart, noReload };
 applyConfig.SetAction(async (parse, ct) =>
 {
     var config = CliConfig.Load(CliConfig.ResolvePath(parse.GetValue(configOption)));
     var folders = config.GetSection("Backup:AllowedFolders").GetChildren().Select(c => c.Value).ToList();
+    var localFolders = config.GetSection("Backup:LocalFolders").GetChildren().Select(c => c.Value).ToList();
+    var dataOptions = new DataOptions();
+    config.GetSection(DataOptions.SectionName).Bind(dataOptions);
     var runner = new ApplyConfigRunner(
         new HostFileSystem(),
         new Systemctl(),
@@ -131,6 +134,8 @@ applyConfig.SetAction(async (parse, ct) =>
         new ApplyConfigRequest(folders, parse.GetValue(dryRun), parse.GetValue(noRestart), Environment.IsPrivilegedProcess, osUser)
         {
             NoReload = parse.GetValue(noReload),
+            LocalFolders = localFolders,
+            DataDirectory = dataOptions.Directory,
         }, ct);
 
     // FR-ADM-01, FR-BKP-09: the change is also recorded in the audit log, written by the service user (never as root,

@@ -161,6 +161,13 @@ public static partial class ImportRules
             .Where(p => p.Confidence < ReviewConfidence)
             .Select(p => new ImportWarning(CheckLine, p.Line)));
         warnings.AddRange(recipe.Remarks.Select(r => new ImportWarning(r)));
+
+        // BR-137: a plain recipe-md file names images that only its export .zip carries (a zip import clears ImageRefs).
+        if (recipe.ImageRefs is { IsEmpty: false })
+        {
+            warnings.Add(new ImportWarning(RecipeZipRules.ImagesNeedZip));
+        }
+
         return warnings;
     }
 

@@ -116,4 +116,20 @@ public sealed class SEC_50_UploadRulesTests
         UploadRules.IsImage(UploadKind.Text).ShouldBeFalse();
         UploadRules.SniffImage("GIF89a"u8).ShouldBeNull();
     }
+
+    [Fact]
+    [Trait("Req", "FR-IMP-14")]
+    public void A_recipe_zip_needs_zip_magic_bytes_and_may_be_50_MB()
+    {
+        UploadRules.CheckDocument("export.zip", 1000, Zip).Kind.ShouldBe(UploadKind.Zip);
+        UploadRules.CheckDocument("EXPORT.ZIP", UploadRules.MaxZipBytes, Zip).Kind.ShouldBe(UploadKind.Zip);
+        UploadRules.CheckDocument("export.zip", UploadRules.MaxZipBytes + 1, Zip).Error.ShouldBe(Import.RecipeZipRules.TooBig);
+        UploadRules.CheckDocument("export.zip", 1000, Pdf).Error.ShouldBe(UploadRules.Mismatch);
+        UploadRules.CheckDocument("export.zip", 1000, Text).Error.ShouldBe(UploadRules.Mismatch);
+        UploadRules.CheckDocument("soup.md", UploadRules.MaxDocumentBytes + 1, Text).Error.ShouldBe(UploadRules.DocumentTooBig);
+        UploadRules.MaxImportBytes("export.zip").ShouldBe(UploadRules.MaxZipBytes);
+        UploadRules.MaxImportBytes("soup.md").ShouldBe(UploadRules.MaxDocumentBytes);
+        UploadRules.MaxImportBytes(null).ShouldBe(UploadRules.MaxDocumentBytes);
+        UploadRules.IsDocument(UploadKind.Zip).ShouldBeFalse();
+    }
 }
