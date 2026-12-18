@@ -350,7 +350,7 @@ public sealed class RecipeService(AppDbContext db, TimeProvider clock, TagServic
         {
             if (i.GroupId != group && i.Group is not null)
             {
-                lines.Add(i.Group.Name + ":");
+                lines.Add("## " + i.Group.Name); // BR-140 (#72)
             }
 
             group = i.GroupId;

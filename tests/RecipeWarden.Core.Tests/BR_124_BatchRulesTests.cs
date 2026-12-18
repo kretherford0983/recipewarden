@@ -76,12 +76,13 @@ public sealed class BR_124_BatchRulesTests
     [Trait("Req", "BR-127")]
     public void A_bold_line_before_a_numbered_item_heads_it_and_indented_bullets_stay_in_the_step()
     {
-        var steps = StepTextRules.Split("**Char Corn**\n1. Heat the skillet.\n\n**Finish**\n2. Add cheese.\n    - *As side dish:* Serve.\n    - Or spoon over tacos.\n\n**Alone**");
+        // BR-138 (#72): the heading line needs its colon; a bold line without one is bold text.
+        var steps = StepTextRules.Split("**Char Corn:**\n1. Heat the skillet.\n\n**Finish:**\n2. Add cheese.\n    - *As side dish:* Serve.\n    - Or spoon over tacos.\n\n**Alone**");
         steps.ShouldBe(
         [
             new StepText(null, "Heat the skillet.", "Char Corn"),
             new StepText(null, "Add cheese. *As side dish:* Serve. Or spoon over tacos.", "Finish"),
-            new StepText(null, "Alone"),
+            new StepText(null, "**Alone**"),
         ]);
     }
 

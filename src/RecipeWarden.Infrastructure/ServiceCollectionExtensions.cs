@@ -50,6 +50,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<UserPreferenceStore>();
         services.AddScoped<TagService>();
         services.AddScoped<RecipeService>();
+        services.AddScoped<StepReviewService>(); // BR-141 (#73)
         services.AddScoped<RecipeSearchService>();
         services.AddScoped<CollectionService>();
         var home = new HomeOptions();

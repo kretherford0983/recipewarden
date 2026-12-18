@@ -95,6 +95,7 @@ public sealed class AC_70_AuthMatrixTests(RecipeWardenFactory factory) : IClassF
         ["/admin/backups"] = Access.Admin,
         ["/admin/health"] = Access.Admin,
         ["/admin/nutrition-data"] = Access.Admin,
+        ["/admin/step-review"] = Access.Admin, // BR-141 (#73)
         ["/health/ready"] = Access.Anonymous,
         ["/setup"] = Access.SetupToken,
 

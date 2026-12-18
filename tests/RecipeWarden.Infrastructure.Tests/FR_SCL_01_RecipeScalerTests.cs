@@ -103,12 +103,12 @@ public sealed class FR_SCL_01_RecipeScalerTests
     public async Task Step_temperatures_follow_the_unit_choice_and_headings_are_kept()
     {
         await using var s = await RecipeTestScope.CreateAsync();
-        var view = await SaveAsync(s, "1 cup flour", "1. **Preheat oven**\n   Preheat oven to **375°F**.\n2. Bake.");
+        var view = await SaveAsync(s, "1 cup flour", "1. **Preheat oven:**\n   Preheat oven to **375°F**.\n2. Bake."); // ADR 0065 (#72): heading with a colon
 
         var metric = await s.Scaler.ScaleAsync(view, 1m, DisplayUnits.Metric, Ct);
 
-        metric.Steps.Single().Steps.ShouldBe([new StepView("Preheat oven", "Preheat oven to 190°C."), new StepView(null, "Bake.")]);
-        view.Steps.Single().Steps[0].Text.ShouldBe("Preheat oven to 375°F.");
+        metric.Steps.Single().Steps.ShouldBe([new StepView("Preheat oven", "Preheat oven to **190°C**."), new StepView(null, "Bake.")]);
+        view.Steps.Single().Steps[0].Text.ShouldBe("Preheat oven to **375°F**."); // BR-139: bold kept, converted inside
     }
 
     [Fact]

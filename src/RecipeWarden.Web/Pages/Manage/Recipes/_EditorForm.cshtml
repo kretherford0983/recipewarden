@@ -126,7 +126,11 @@
     </fieldset>
 
     <div class="field">
-        <label asp-for="Input.Ingredients">Ingredients <span class="hint">(one per line)</span></label>
+        <label asp-for="Input.Ingredients">Ingredients <span class="hint">(one per line; <code>## Name</code> starts a group)</span></label>
+        @* BR-140, ADR 0065: the toolbar only inserts the same text a person can type; the script shows it. *@
+        <div class="md-toolbar" role="toolbar" aria-label="Format ingredients" aria-controls="Input_Ingredients" data-md-toolbar="Input_Ingredients" hidden>
+            <button type="button" data-md="section" title="Start a group: ## Name">Group heading</button>
+        </div>
         <textarea asp-for="Input.Ingredients" rows="10" class="lines" data-reorder="ingredients"
                   hx-post="@Model.FormAction?handler=Parse" hx-trigger="input changed delay:800ms, load"
                   hx-target="#ingredient-preview" hx-include="this"></textarea>
@@ -134,15 +138,17 @@
         @* FR-REC-01 ingredient groups, explained with an example (owner feedback 2026-11-23). *@
         <details class="field-help">
             <summary>Grouping ingredients (for example, crust and filling)</summary>
-            <p>Type a heading on its own line, ending in a colon. The lines under it are that group, until the next heading.</p>
-            <pre class="example">For the crust:
+            <p>Start a heading line with <code>##</code> (or use <strong>Group heading</strong>). The lines under it are
+                that group, until the next heading.</p>
+            <pre class="example">## For the crust
 1 cup flour
 1/2 cup butter, softened
-For the filling:
+## For the filling
 3 eggs
 1 cup sugar</pre>
-            <p>The recipe then shows two short lists headed “For the crust” and “For the filling”. A heading has no amount
-                and at most eight words; “For the …” lines of three to five words work without the colon.</p>
+            <p>The recipe then shows two short lists headed “For the crust” and “For the filling”. A line ending in a
+                colon (“For the crust:”) works too, as long as it has no amount and at most eight words; “For the …”
+                lines of three to five words work without either.</p>
         </details>
         <div id="ingredient-preview" class="ingredient-preview" aria-live="polite"></div>
         @if (Model.SavedMeasures is { } saved)
@@ -183,9 +189,41 @@ For the filling:
     </div>
 
     <div class="field">
-        <label asp-for="Input.Steps">Steps <span class="hint">(one per line; pasted numbering is removed. In a numbered list, lines under an item stay in that step, and <code>1. **Heading**</code> gives the step a heading)</span></label>
-        <textarea asp-for="Input.Steps" rows="10" class="lines" data-reorder="steps"></textarea>
+        <label asp-for="Input.Steps">Steps <span class="hint">(one per line; pasted numbering is removed. <code>## Name</code> starts a section, <code>**Heading:**</code> gives a step a heading)</span></label>
+        @* BR-138, BR-139, ADR 0065: Edit / Preview tabs and a toolbar that inserts the same text a person can type.
+           Without the script the box works as before and the tabs and toolbar stay hidden. *@
+        <div class="editor-tabs" role="tablist" aria-label="Steps" data-editor-tabs hidden>
+            <button type="button" role="tab" id="steps-tab-edit" aria-controls="steps-edit" aria-selected="true">Edit</button>
+            <button type="button" role="tab" id="steps-tab-preview" aria-controls="steps-preview" aria-selected="false" tabindex="-1"
+                    hx-post="@Model.FormAction?handler=StepsPreview" hx-include="#Input_Steps" hx-target="#steps-preview" hx-trigger="click">Preview</button>
+        </div>
+        <div id="steps-edit" role="tabpanel" aria-labelledby="steps-tab-edit" class="editor-panel">
+            <div class="md-toolbar" role="toolbar" aria-label="Format steps" aria-controls="Input_Steps" data-md-toolbar="Input_Steps" data-md-inline hidden>
+                <button type="button" data-md="section" title="Start a section: ## Name">Section</button>
+                <button type="button" data-md="heading" title="Step heading: **Heading:**">Step heading</button>
+                <button type="button" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                <button type="button" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                <button type="button" data-md="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+            </div>
+            <textarea asp-for="Input.Steps" rows="10" class="lines" data-reorder="steps"></textarea>
+        </div>
+        <div id="steps-preview" role="tabpanel" aria-labelledby="steps-tab-preview" class="steps-preview" tabindex="0" aria-live="polite" hidden></div>
         <span asp-validation-for="Input.Steps" class="field-error"></span>
+        <details class="field-help">
+            <summary>Sections, step headings and emphasis</summary>
+            <p>Start a section line with <code>##</code> (or use <strong>Section</strong>); each section's steps are
+                numbered from 1. Put a step heading in bold with a colon (or use <strong>Step heading</strong>).</p>
+            <pre class="example">## Crust
+1. **Make the dough:**
+   Cut the butter into the flour.
+2. Chill for 1 hour.
+## Filling
+1. Peel and slice the apples.
+2. Toss with sugar and **don't skip the lemon**.</pre>
+            <p>Anywhere in a step, <code>**bold**</code>, <code>*italic*</code> and <code>++underline++</code> are shown
+                that way. Bold without the colon stays bold text. A line ending in a colon (“For the filling:”) also
+                starts a section.</p>
+        </details>
     </div>
 
     <div class="field">

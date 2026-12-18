@@ -15,7 +15,8 @@ namespace RecipeWarden.Web.Pages.Manage.Recipes;
 /// </summary>
 [RequestSizeLimit(PhotoRequestBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = PhotoRequestBytes)]
-public sealed class EditModel(RecipeService recipes, TagService tags, Permissions permissions, ImageStore images) : RecipeEditorPageModel(tags)
+public sealed class EditModel(RecipeService recipes, TagService tags, Permissions permissions, ImageStore images, StepReviewService stepReview)
+    : RecipeEditorPageModel(tags)
 {
     /// <summary>A little over the 10 MB image cap, so an 11 MB photo gets a clear message (SEC-51).</summary>
     public const long PhotoRequestBytes = 12L * 1024 * 1024;
@@ -92,6 +93,11 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
 
         var outcome = await recipes.UpdateAsync(id, edit, Input.Version, Permissions.UserId(User), IsAdmin,
             HttpContext.RequestAborted);
+        if (outcome.Status == SaveStatus.Saved)
+        {
+            await stepReview.DismissAsync(id, HttpContext.RequestAborted); // BR-141 (#73): a saved recipe has been looked at
+        }
+
         return outcome.Status switch
         {
             SaveStatus.NotFound => NotFound(),

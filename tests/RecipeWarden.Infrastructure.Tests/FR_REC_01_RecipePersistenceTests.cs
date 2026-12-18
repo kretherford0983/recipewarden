@@ -117,8 +117,9 @@ public sealed class FR_REC_01_RecipePersistenceTests
         var outcome = await s.AddAsync("Calzone", ingredients, steps, true, "Dinner", "dinner", "Italian");
 
         var edit = (await s.Recipes.GetForEditAsync(outcome.Id, Ct)).ShouldNotBeNull();
-        edit.Edit.IngredientsText.ShouldBe(ingredients);
-        edit.Edit.StepsText.ShouldBe(steps);
+        // BR-138, BR-140 (#72): the boxes write groups and sections back as "## Name".
+        edit.Edit.IngredientsText.ShouldBe("## Dough\n2 cups flour\n1 tsp salt\n## Filling\n1 cup ricotta");
+        edit.Edit.StepsText.ShouldBe("## Dough\nMix.\nKnead.\n## Bake\nBake 20 minutes.");
         edit.Edit.Tags.ShouldBe(["Dinner", "Italian"]);
         edit.Version.ShouldBe(1);
     }
