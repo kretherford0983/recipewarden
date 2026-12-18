@@ -3,7 +3,25 @@
 Each release has a `## <version> — unreleased` section until it ships; the GitHub release carries the publish date.
 The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.Build.props` and adds its section.
 
-## 1.1.0 — unreleased
+## 1.1.1 — unreleased
+
+### Step sections, step headings and emphasis (#72)
+- `## Name` starts a section of steps with its own numbered list (`##Name` and `### Name` too); a line ending in a
+  colon still works. The steps box now shows sections as `## Name` and numbers each section from 1.
+- `**Heading:**` (bold with a colon) gives a step its heading. Bold without the colon, and any other `**bold**`,
+  `*italic*` or `++underline++`, stays in the step and is shown that way on the recipe page, print and cook mode.
+  The same rules apply to imports, so `1. **Preheat oven**` without a colon now imports as bold text.
+- Ingredients: `## Name` starts a group too; the box shows groups as `## Name`.
+- Editor: a toolbar above the steps (Section, Step heading, B, I, U; Ctrl/Cmd+B, I, U) and above the ingredients
+  (Group heading), and Edit / Preview tabs for the steps. The boxes stay plain text; the buttons only type the markers.
+
+### One-time review of saved steps (#73)
+- On the first start after upgrading, recipes with a step that looks like a section name saved as a step (like
+  “Rice” above its steps) are listed for Admins at /admin/step-review, with a notice on Admin and Manage. Nothing is
+  changed automatically: open each one and add `##`, or press Done. Saving the recipe or Clear all also ends it, and
+  the review does not run again.
+
+## 1.1.0
 
 ### GitHub Issues (#50)
 - Bug, Enhancement and Feature issue templates, type and area labels matching PennyWarden's, and a `Closes #` line in

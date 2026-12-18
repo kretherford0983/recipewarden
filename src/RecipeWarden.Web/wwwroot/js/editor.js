@@ -155,3 +155,202 @@
     init();
   }
 })();
+
+// BR-138, BR-139, BR-140, ADR 0065 (#72): the formatting toolbar and the Steps Edit / Preview tabs. The boxes stay
+// plain text: every button only inserts the Markdown a person could type ("## Name", "**Heading:**", "**bold**",
+// "*italic*", "++underline++"), and a second click takes it off again. Edits go through insertText where the browser
+// has it, so Ctrl+Z undoes them. Without this script the toolbars and tabs stay hidden and the boxes work as before.
+(function () {
+  "use strict";
+
+  var INLINE = { bold: "**", italic: "*", underline: "++" };
+  var KEYS = { b: "bold", i: "italic", u: "underline" };
+
+  // Replaces value[start..end] with text and selects selStart..selEnd (offsets from start).
+  function replace(textarea, start, end, text, selStart, selEnd) {
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+    var done = false;
+    try { done = document.execCommand("insertText", false, text); } catch (e) { done = false; }
+    if (!done || textarea.value.substring(start, start + text.length) !== text) {
+      textarea.setRangeText(text, start, end, "end");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    textarea.setSelectionRange(start + selStart, start + selEnd);
+  }
+
+  function endsWithMarker(text, marker) {
+    if (!text.endsWith(marker)) { return false; }
+    // "*" must not be the end of a bold "**" unless it is "***" (bold and italic).
+    return marker !== "*" || !text.endsWith("**") || text.endsWith("***");
+  }
+
+  function startsWithMarker(text, marker) {
+    if (!text.startsWith(marker)) { return false; }
+    return marker !== "*" || !text.startsWith("**") || text.startsWith("***");
+  }
+
+  function inline(textarea, kind) {
+    var marker = INLINE[kind];
+    var value = textarea.value;
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var before = value.substring(0, start);
+    var after = value.substring(end);
+    var selected = value.substring(start, end);
+    var m = marker.length;
+
+    if (selected.length === 0) {
+      if (endsWithMarker(before, marker) && startsWithMarker(after, marker)) {
+        replace(textarea, start - m, end + m, "", 0, 0); // an empty pair: take it off
+      } else {
+        replace(textarea, start, end, marker + marker, m, m); // type inside the markers
+      }
+      return;
+    }
+
+    if (selected.length >= 2 * m && startsWithMarker(selected, marker) && endsWithMarker(selected, marker)) {
+      var inner = selected.substring(m, selected.length - m);
+      replace(textarea, start, end, inner, 0, inner.length);
+      return;
+    }
+
+    if (endsWithMarker(before, marker) && startsWithMarker(after, marker)) {
+      replace(textarea, start - m, end + m, selected, 0, selected.length);
+      return;
+    }
+
+    // Markers must touch the words, so spaces at the edges of the selection stay outside.
+    var lead = selected.length - selected.replace(/^\s+/, "").length;
+    var trail = selected.length - selected.replace(/\s+$/, "").length;
+    var core = selected.substring(lead, selected.length - trail);
+    if (core.length === 0) { return; }
+    var text = selected.substring(0, lead) + marker + core + marker + selected.substring(selected.length - trail);
+    replace(textarea, start, end, text, lead + m, lead + m + core.length);
+  }
+
+  function lineAt(textarea) {
+    var value = textarea.value;
+    var start = value.lastIndexOf("\n", textarea.selectionStart - 1) + 1;
+    var end = value.indexOf("\n", textarea.selectionStart);
+    if (end < 0) { end = value.length; }
+    return { start: start, end: end, text: value.substring(start, end) };
+  }
+
+  function section(textarea) {
+    var line = lineAt(textarea);
+    var marked = /^\s*#{2,3}\s*/.exec(line.text);
+    var text;
+    if (marked) {
+      text = line.text.substring(marked[0].length);
+    } else {
+      // "Rice:" or "1. Rice" become "## Rice"
+      var name = line.text.trim().replace(/^(?:\d+\s*[.)]|[-*•](?=\s))\s*/, "").replace(/:\s*$/, "");
+      text = "## " + name;
+    }
+    replace(textarea, line.start, line.end, text, text.length, text.length);
+  }
+
+  function heading(textarea) {
+    var line = lineAt(textarea);
+    var parts = /^(\s*(?:\d+\s*[.)]\s*|[-•]\s+)?)(.*)$/.exec(line.text);
+    var prefix = parts[1];
+    var rest = parts[2];
+    var text;
+    var caret;
+
+    var existing = /^\*\*(.+?)(?::\*\*|\*\*:)\s*(.*)$/.exec(rest);
+    if (existing) {
+      // Already a heading: take it off, keeping the words.
+      text = prefix + existing[1] + (existing[2] ? " " + existing[2] : "");
+      caret = text.length;
+    } else {
+      var bold = /^\*\*(.+?)\*\*\s*(.*)$/.exec(rest);
+      var selStart = textarea.selectionStart - line.start - prefix.length;
+      var selEnd = textarea.selectionEnd - line.start - prefix.length;
+      var title;
+      var body;
+      if (bold) {
+        title = bold[1];
+        body = bold[2];
+      } else if (selEnd > selStart && selStart >= 0 && selEnd <= rest.length) {
+        title = rest.substring(selStart, selEnd).trim();
+        body = (rest.substring(0, selStart) + " " + rest.substring(selEnd).replace(/^[\s.:,-]+/, "")).trim();
+      } else {
+        title = rest.trim();
+        body = "";
+      }
+      title = title.replace(/[:.]\s*$/, "");
+      if (title.length === 0) {
+        text = prefix + "**:**";
+        caret = prefix.length + 2; // type the heading between ** and :**
+      } else {
+        text = prefix + "**" + title + ":**" + (body ? " " + body : "");
+        caret = text.length;
+      }
+    }
+    replace(textarea, line.start, line.end, text, caret, caret);
+  }
+
+  function apply(textarea, kind) {
+    if (INLINE[kind]) { inline(textarea, kind); }
+    else if (kind === "section") { section(textarea); }
+    else if (kind === "heading") { heading(textarea); }
+  }
+
+  document.querySelectorAll("[data-md-toolbar]").forEach(function (toolbar) {
+    var textarea = document.getElementById(toolbar.getAttribute("data-md-toolbar"));
+    if (!textarea) { return; }
+    toolbar.hidden = false;
+    toolbar.addEventListener("mousedown", function (event) {
+      if (event.target.closest("button")) { event.preventDefault(); } // keep the selection in the box
+    });
+    toolbar.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-md]");
+      if (button) { apply(textarea, button.getAttribute("data-md")); }
+    });
+    if (toolbar.hasAttribute("data-md-inline")) {
+      textarea.addEventListener("keydown", function (event) {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) { return; }
+        var kind = KEYS[event.key.toLowerCase()];
+        if (kind) {
+          event.preventDefault();
+          apply(textarea, kind);
+        }
+      });
+    }
+  });
+
+  // Edit / Preview tabs (WAI-ARIA tabs pattern). htmx fetches the preview when Preview is clicked.
+  document.querySelectorAll("[data-editor-tabs]").forEach(function (tablist) {
+    var tabs = Array.prototype.slice.call(tablist.querySelectorAll("[role=tab]"));
+    tablist.hidden = false;
+
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute("aria-controls"));
+        if (panel) { panel.hidden = !on; }
+      });
+      if (focus) { tab.focus(); }
+    }
+
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener("click", function () { select(tab, false); });
+      tab.addEventListener("keydown", function (event) {
+        var next = null;
+        if (event.key === "ArrowRight") { next = tabs[(index + 1) % tabs.length]; }
+        else if (event.key === "ArrowLeft") { next = tabs[(index - 1 + tabs.length) % tabs.length]; }
+        else if (event.key === "Home") { next = tabs[0]; }
+        else if (event.key === "End") { next = tabs[tabs.length - 1]; }
+        if (next) {
+          event.preventDefault();
+          select(next, true);
+          next.click();
+        }
+      });
+    });
+  });
+})();

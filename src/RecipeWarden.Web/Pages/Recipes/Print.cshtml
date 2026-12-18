@@ -53,7 +53,7 @@
             <ol>
                 @foreach (var step in s.Steps)
                 {
-                    <li>@if (step.Title is not null) { <strong>@step.Title. </strong> }@step.Text</li>
+                    <li>@if (step.Title is not null) { <strong>@step.Title. </strong> }@StepTextHtml.Render(step.Text)</li>
                 }
             </ol>
         }

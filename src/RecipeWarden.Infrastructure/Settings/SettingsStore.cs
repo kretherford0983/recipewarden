@@ -26,6 +26,12 @@ public static class SettingKeys
     public const string BackupPublicKey = "Backup.PublicKey";
     public const string BackupKeyFingerprint = "Backup.KeyFingerprint";
     public const string BackupKeyCreatedAt = "Backup.KeyCreatedAt";
+
+    /// <summary>BR-141 (#73): when the one-time step review ran (ISO 8601); set once, never cleared by the app.</summary>
+    public const string StepReviewDone = "Review.StepSections.Done";
+
+    /// <summary>BR-141 (#73): the recipes it listed and the step names, JSON; removed when the list is empty.</summary>
+    public const string StepReviewFlags = "Review.StepSections.Flags";
 }
 
 /// <summary>Health webhook body shape (FR-OPS-05, ADR 0037).</summary>

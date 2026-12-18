@@ -34,7 +34,7 @@ public sealed class AC_15_FileImportTests
         StepTextRules.Split(bread.Steps).ShouldBe(
         [
             new StepText(null, "Mix the butter and garlic."),
-            new StepText(null, "Spread on the bread and bake 10 minutes at 400°F.", "Bake"),
+            new StepText(null, "**Bake** Spread on the bread and bake 10 minutes at 400°F."), // BR-138 (#72): no colon, so bold text
         ]);
 
         var salad = result.Recipes[1];

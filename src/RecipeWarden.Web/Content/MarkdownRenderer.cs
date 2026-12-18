@@ -6,8 +6,9 @@ namespace RecipeWarden.Web.Content;
 
 /// <summary>
 /// SEC-22, AC-76: user Markdown (recipe descriptions and notes, collection descriptions) is rendered with Markdig
-/// with raw HTML disabled, then passed through an HtmlSanitizer allow-list. This is the only place the app turns
-/// user text into markup; Html.Raw stays banned (BannedSymbols.txt).
+/// with raw HTML disabled, then passed through an HtmlSanitizer allow-list. Apart from step emphasis
+/// (<see cref="StepTextHtml"/>, which never parses HTML) this is the only place the app turns user text into markup;
+/// Html.Raw stays banned (BannedSymbols.txt).
 /// </summary>
 public static class MarkdownRenderer
 {

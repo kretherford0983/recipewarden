@@ -85,7 +85,10 @@ public sealed class BR_124_MultiRecipeImportTests
         corn.Pan.ShouldBe("8x12");
         corn.Ingredients!.Split('\n').Length.ShouldBe(10);
         var steps = StepTextRules.Split(corn.Steps);
-        steps.Select(s => s.Title).ShouldBe(["Preheat oven", "Mix ingredients", "Transfer to baking dish", "Bake", "Serve"]);
+        // BR-138 (#72, owner: the same rule everywhere): "1. **Preheat oven**" has no colon, so it is bold text.
+        steps.Count.ShouldBe(5);
+        steps.ShouldAllBe(s => s.Title == null);
+        steps[0].Text.ShouldStartWith("**Preheat oven** ");
         HasNoMarkup(corn);
 
         corn.Notes.ShouldNotBeNull();
@@ -113,7 +116,7 @@ public sealed class BR_124_MultiRecipeImportTests
     [Fact]
     [Trait("Req", "AC-119")]
     [Trait("Req", "BR-127")]
-    public void Bold_lines_head_their_steps_and_two_sauces_are_flagged()
+    public void Bold_lines_without_a_colon_are_bold_steps_and_two_sauces_are_flagged()
     {
         var corn = Read("skillet-mexican-street-corn.md").ShouldHaveSingleItem();
         corn.Title.ShouldBe("Skillet Mexican Street Corn");
@@ -121,8 +124,10 @@ public sealed class BR_124_MultiRecipeImportTests
         corn.PrepTime.ShouldBe("5 min");
         corn.CookTime.ShouldBe("15 min");
         var steps = StepTextRules.Split(corn.Steps);
-        steps.Select(s => s.Title).ShouldBe(["Char Corn", "Dressing", "Check Corn", "Coat Corn", "Finish"]);
-        steps[4].Text.ShouldBe("Add cotija cheese, red onion, and cilantro and mix until well combined. As side dish: Serve immediately. "
+        // BR-138 (#72, owner: the same rule everywhere): "**Char Corn**" has no colon, so it is a bold step of its own.
+        steps.Select(s => s.Text).Where((_, i) => i % 2 == 0).ShouldBe(["**Char Corn**", "**Dressing**", "**Check Corn**", "**Coat Corn**", "**Finish**"]);
+        steps.ShouldAllBe(s => s.Title == null);
+        steps[9].Text.ShouldBe("Add cotija cheese, red onion, and cilantro and mix until well combined. As side dish: Serve immediately. "
                                + "As taco topping: Spoon the corn mixture directly over your cooked chicken inside the tortillas, then use extra cotija cheese to sprinkle over the top of taco.");
         corn.Ingredients!.ShouldContain("2 (16 ounce) packages frozen corn");
         corn.Ingredients!.ShouldContain("1 pinch (1/16 tsp) ground coriander");

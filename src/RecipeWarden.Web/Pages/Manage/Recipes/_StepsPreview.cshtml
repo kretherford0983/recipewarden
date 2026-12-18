@@ -1,0 +1,29 @@
+@model IReadOnlyList<RecipeWarden.Core.Recipes.StepText>
+@using RecipeWarden.Core.Recipes
+@* BR-138, BR-139 (#72): the steps as the recipe page will show them: sections numbered from 1, headings, emphasis. *@
+@if (Model.Count == 0)
+{
+    <p class="hint">No steps yet.</p>
+}
+else
+{
+    @if (StepTextRules.Validate(Model) is { } problem)
+    {
+        <p class="field-error">@problem</p>
+    }
+    <div class="steps">
+        @foreach (var section in StepTextRules.Sections(Model))
+        {
+            @if (section.Name is { } name) { <h3>@name</h3> }
+            <ol>
+                @foreach (var step in section.Steps)
+                {
+                    <li>
+                        @if (step.Title is not null) { <strong class="step-title">@step.Title</strong> }
+                        <p>@StepTextHtml.Render(step.Text)</p>
+                    </li>
+                }
+            </ol>
+        }
+    </div>
+}
