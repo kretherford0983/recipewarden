@@ -49,14 +49,14 @@ public sealed class FR_REC_02_StepTextRulesTests
     public void Steps_are_joined_back_with_their_headings()
     {
         var text = "For the sauce:\nSimmer.\nStir.\nPlate.";
-        StepTextRules.Join(StepTextRules.Split(text)).ShouldBe("For the sauce:\nSimmer.\nStir.\nPlate.");
+        StepTextRules.Join(StepTextRules.Split(text)).ShouldBe("## For the sauce\nSimmer.\nStir.\nPlate."); // BR-138 (#72)
     }
 
     [Fact]
     public void Heading_change_back_to_none_is_not_representable_so_join_keeps_sections_in_order()
     {
         var steps = new[] { new StepText(null, "A."), new StepText("Sauce", "B."), new StepText("Serve", "C.") };
-        StepTextRules.Join(steps).ShouldBe("A.\nSauce:\nB.\nServe:\nC.");
+        StepTextRules.Join(steps).ShouldBe("A.\n## Sauce\nB.\n## Serve\nC."); // BR-138 (#72)
     }
 
     [Fact]

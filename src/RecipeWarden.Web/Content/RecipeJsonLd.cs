@@ -13,7 +13,8 @@ namespace RecipeWarden.Web.Content;
 /// search and link previews. It is data, never run (type <c>application/ld+json</c>, so CSP script rules do not apply).
 /// Safety (SEC-22): every value goes through System.Text.Json with <see cref="JavaScriptEncoder.Default"/>, which
 /// writes &lt; &gt; &amp; ' " and + as \uXXXX escapes, so recipe text can never close the script element or start
-/// markup. Besides <see cref="MarkdownRenderer"/> this is the only place the app emits markup from user text.
+/// markup. Besides <see cref="MarkdownRenderer"/> and <see cref="StepTextHtml"/> this is the only place the app emits
+/// markup from user text.
 /// </summary>
 public static class RecipeJsonLd
 {
@@ -45,7 +46,7 @@ public static class RecipeJsonLd
         {
             ["@type"] = "HowToStep",
             ["name"] = step.Title,
-            ["text"] = step.Text,
+            ["text"] = StepFormat.Plain(step.Text), // BR-139: no emphasis markers in shared data
             ["image"] = Media(step.ImageId),
         });
         var instructions = new List<object>();

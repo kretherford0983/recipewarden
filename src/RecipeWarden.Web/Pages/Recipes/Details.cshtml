@@ -419,7 +419,7 @@
                         {
                             <li itemprop="recipeInstructions">
                                 @if (step.Title is not null) { <strong class="step-title">@step.Title</strong> }
-                                <p>@step.Text</p>
+                                <p>@StepTextHtml.Render(step.Text)</p>
                                 @if (step.ImageId is not null) { <img class="step-image" src="/media/@step.ImageId" alt="" loading="lazy"> }
                             </li>
                         }

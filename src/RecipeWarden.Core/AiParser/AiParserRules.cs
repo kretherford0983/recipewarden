@@ -133,7 +133,8 @@ public static class AiParserRules
         The format: a front matter block between two lines of three dashes, with "format: recipe-md/1", "title:", and when known
         "servings:", "prep_minutes:", "cook_minutes:", "total_minutes:", and "yield:" (what the recipe makes as an amount and a
         volume or weight unit, e.g. "about 1 1/2 cups"; only when the text states it). Then "## Ingredients" with one ingredient
-        per line ("- 1 cup flour"; a line ending in ":" starts a group), "## Steps" with numbered steps ("1. Mix."), and optionally
+        per line ("- 1 cup flour"; a line ending in ":" starts a group), "## Steps" with numbered steps ("1. Mix."; "### Name"
+        starts a section of steps; a step's own heading is "1. **Heading:**" with the step text on the next line), and optionally
         "## Notes". Keep the quantities and wording of the source; do not invent ingredients, steps or amounts.
 
         When the text gives versions of one recipe with different ingredients (e.g. an oil-based and a butter-based sauce), write
