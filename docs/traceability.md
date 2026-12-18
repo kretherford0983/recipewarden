@@ -531,3 +531,15 @@ rules, stored for search, "free of").
 | AC-148 / SEC-51, SEC-54 | Done | zip-slip, absolute, encrypted, >2,000 entries, >200 MB, >25 recipes, damaged → refused, no job or file written; a recipe file over 20 MB inside is reported | Core `FR_IMP_14_RecipeZipRulesTests`, `SEC_50_UploadRulesTests`; Infra `FR_IMP_14_ZipImportServiceTests`; Web `FR_IMP_14_ZipImportPageTests` |
 | AC-149 | Done | Import AI response zip → variant saved with the zip's images; folder id checked; folder purged after 30 days | Infra `FR_IMP_14_ZipImportServiceTests`; Web `FR_IMP_14_ZipImportPageTests` |
 | BR-10 (#58) | Done | source link opens in a new tab on the recipe and print pages, `rel="noopener noreferrer nofollow"` kept | Web `FR_VIEW_01_ReadingViewTests`, `FR_EXP_01_PrintCookExportPageTests` |
+
+### 1.1.1 Step sections, headings and emphasis (ADR 0065, #72; owner decisions 2026-12-18)
+
+| ID | Status | Implementation | Tests |
+| --- | --- | --- | --- |
+| BR-138 / AC-150 | Done | `## Name` and "Name:" sections; plain names stay steps | Core `BR_138_StepSectionsTests`; Web `BR_138_StepSectionsPageTests` |
+| BR-138 / AC-151 | Done | `StepTextRules.Join` writes `## Name`, `1. **Heading:**`, numbers each section from 1; `StepTextRules.Sections` | Core `BR_138_StepSectionsTests`, `FR_REC_02_StepHeadingTests`; Web `BR_138_StepSectionsPageTests`, `ADR_0015_StepHeadingPageTests` |
+| BR-138 / AC-152, BR-127 | Done | `**Heading:**` (also on its own line before a step); bold without the colon is text, imports included | Core `BR_138_StepSectionsTests`, `BR_124_BatchRulesTests`; Importers `AC_15_FileImportTests` |
+| BR-139 / AC-153, SEC-22 | Done | `StepFormat` runs; `StepTextHtml` on the recipe page, print, cook mode (timers inside runs) and preview; plain text for search and JSON-LD | Core `BR_139_StepFormatTests`; Web `BR_138_StepSectionsPageTests`, `ADR_0015_StepHeadingPageTests` |
+| AC-154 | Done | `editor.js` toolbar (Section, Step heading, B, I, U; Group heading for ingredients), Ctrl/Cmd shortcuts | Web `BR_138_StepSectionsPageTests` (markup); E2E `W2_StepToolbarTests` |
+| AC-155 | Done | Steps Edit / Preview tabs; `?handler=StepsPreview` partial (antiforgery) | Web `BR_138_StepSectionsPageTests`; E2E `W2_StepToolbarTests` |
+| BR-140 / AC-156 | Done | `IngredientLineParser` reads `## Name`; the box and recipe-md export write and read it | Importers `BR_140_IngredientGroupTests`; Web `BR_138_StepSectionsPageTests` |

@@ -177,7 +177,7 @@ public static class AiPromptBuilder
     public const string FormatHeader =
         "<!-- recipe-md v1: each recipe starts with YAML front matter between --- lines (format: recipe-md/1, title, slug, "
         + "servings, times in minutes, tags, source), then \"# Title\", \"## Ingredients\" (one \"- \" line each, \"### \" for "
-        + "groups), \"## Steps\" (numbered), optional \"## Notes\" and \"## Source\". Keep the slug and the source block as "
+        + "groups), \"## Steps\" (numbered; \"### \" for sections, \"1. **Heading:**\" for a step heading), optional \"## Notes\" and \"## Source\". Keep the slug and the source block as "
         + "they are. Schema: /docs/recipe-md.schema.json -->";
 
     /// <summary>The text to copy: the prompt, then (optionally) the format header and the recipe file(s).</summary>

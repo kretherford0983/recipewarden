@@ -377,7 +377,9 @@ public static partial class BatchRules
         return sb.ToString();
     }
 
-    private static string Plain(StepText step) => step.Title is null ? step.Text : step.Title + ": " + step.Text;
+    /// <summary>A step as one plain line for the notes (BR-139: emphasis markers removed).</summary>
+    private static string Plain(StepText step) =>
+        StepFormat.Plain(step.Title is null ? step.Text : step.Title + ": " + step.Text);
 
     private static IEnumerable<string> Lines(string? text) =>
         (text ?? string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);

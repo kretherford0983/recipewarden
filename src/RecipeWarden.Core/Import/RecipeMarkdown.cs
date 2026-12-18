@@ -294,7 +294,8 @@ public static partial class RecipeMarkdown
                 var bold = BoldLine().Match(first);
                 if (bold.Success)
                 {
-                    title = ImportText.Line(bold.Groups["t"].Value, StepTextRules.MaxTitleLength);
+                    // "**Heading:**" (ADR 0065) or, in files exported before 1.1.1, "**Heading**".
+                    title = ImportText.Line(bold.Groups["t"].Value.Trim().TrimEnd(':').Trim(), StepTextRules.MaxTitleLength);
                     text = new StringBuilder();
                 }
                 else
@@ -432,7 +433,7 @@ public static partial class RecipeMarkdown
                 continue;
             }
 
-            sb.Append(IsGroupLine(t) ? "\n### " + t.TrimEnd(':').Trim() + "\n" : "- " + t + "\n");
+            sb.Append(IsGroupLine(t) ? "\n### " + t.TrimStart('#').Trim().TrimEnd(':').Trim() + "\n" : "- " + t + "\n");
         }
 
         sb.Append("\n## Steps\n\n");
@@ -450,7 +451,7 @@ public static partial class RecipeMarkdown
             sb.Append(n.ToString(CultureInfo.InvariantCulture)).Append(". ");
             if (step.Title is not null)
             {
-                sb.Append("**").Append(step.Title).Append("**\n   ");
+                sb.Append("**").Append(step.Title).Append(":**\n   ");
             }
 
             sb.Append(step.Text).Append('\n');
@@ -482,7 +483,9 @@ public static partial class RecipeMarkdown
     }
 
     /// <summary>An ingredient-group line in the editor text: ends with ":" and holds no amount.</summary>
-    private static bool IsGroupLine(string line) => line.EndsWith(':') && !line.Any(char.IsDigit);
+    private static bool IsGroupLine(string line) =>
+        (line.StartsWith("##", StringComparison.Ordinal) && !line.StartsWith("####", StringComparison.Ordinal))
+        || (line.EndsWith(':') && !line.Any(char.IsDigit));
 
     /// <summary>Lines that would read as headings or front matter are indented by one space.</summary>
     private static string Escape(string text) =>

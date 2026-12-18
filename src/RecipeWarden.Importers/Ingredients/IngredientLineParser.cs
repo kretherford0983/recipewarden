@@ -21,6 +21,7 @@ public static partial class IngredientLineParser
     public const int MaxParseLength = 300;
 
     private const decimal MaxQuantity = 100_000m;
+    private const int MaxGroupNameLength = 200;
 
     private static readonly Dictionary<char, string> FractionGlyphs = new()
     {
@@ -134,12 +135,18 @@ public static partial class IngredientLineParser
     private static string? AsHeading(string line) => AsHeading(line, static (regex, text) => regex.IsMatch(text));
 
     /// <summary>
-    /// A line ending in ":" (or a short "For the …" line) with no amount is a group heading. When a check runs out of
-    /// time the line is read as an ingredient instead, which keeps its text (NFR-05: never a failed save).
+    /// "## Name" (BR-140, ADR 0065), a line ending in ":" or a short "For the …" line with no amount is a group heading.
+    /// When a check runs out of time the line is read as an ingredient instead, which keeps its text (NFR-05: never a
+    /// failed save).
     /// </summary>
     internal static string? AsHeading(string line, Func<Regex, string, bool> isMatch)
     {
         ArgumentNullException.ThrowIfNull(isMatch);
+        if (GroupMarker(line) is { } marked)
+        {
+            return marked;
+        }
+
         var tidy = Tidy(line);
         try
         {
@@ -399,6 +406,30 @@ public static partial class IngredientLineParser
         }
 
         return Math.Clamp(score, 0m, 1m);
+    }
+
+    /// <summary>BR-140: the name after "## " (or "##", "### "), without bold or a closing ":"; null when not such a line.</summary>
+    private static string? GroupMarker(string line)
+    {
+        var t = line.Trim();
+        var hashes = 0;
+        while (hashes < t.Length && t[hashes] == '#')
+        {
+            hashes++;
+        }
+
+        if (hashes is < 2 or > 3)
+        {
+            return null;
+        }
+
+        var name = StepFormat.Plain(t[hashes..].Trim()).Trim().TrimEnd(':').Trim();
+        if (name.Length > MaxGroupNameLength)
+        {
+            name = name[..MaxGroupNameLength].TrimEnd();
+        }
+
+        return name.Length == 0 ? null : name;
     }
 
     /// <summary>Unicode fractions to ASCII, dashes to hyphens, bullets removed, spaces collapsed.</summary>

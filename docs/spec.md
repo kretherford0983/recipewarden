@@ -1,6 +1,6 @@
-# RecipeWarden — Specification v0.35
+# RecipeWarden — Specification v0.36
 
-Version 0.35 · 2026-12-13
+Version 0.36 · 2026-12-18
 
 ## 1. Overview
 
@@ -269,7 +269,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 | BR-124 | (FR-IMP-04, ADR 0056) Two recipes in one file are batch sizes of one recipe when their titles match once a batch word is removed ("(Single Batch)", "Double", "x2", "for 12") and their ingredients overlap by more than 80% with one consistent ratio (at least 70% of matched amounts within ±15%). |
 | BR-125 | Only the base batch ("single", else the one without a batch word) is imported. The other's differences from the base scaled by the ratio (ingredient lines off the ratio or in only one, servings, pan, times, steps, notes) go into the base's notes, and the review offers "Import it as its own recipe". |
 | BR-126 | Recipes whose titles still differ without a batch word are variations: always separate drafts. Two versions of one ingredient group ("Sauce (Side Dish)", "Sauce (Taco Topping)") get a review warning, not a change. |
-| BR-127 | Loose Markdown: dividers and in-file links are dropped; servings and times are read from bullets ("- **Prep:** 10 minutes", "Bake:"); a pan under Yield prefills the pan; a bold line before a numbered item, or a `###` heading holding one step, is that step's heading; indented bullets stay in their step; italics are removed; a Nutrition section becomes the imported panel. |
+| BR-127 | Loose Markdown: dividers and in-file links are dropped; servings and times are read from bullets ("- **Prep:** 10 minutes", "Bake:"); a pan under Yield prefills the pan; a bold line with a colon before a numbered item (`**Char corn:**`, BR-138), or a `###` heading holding one step, is that step's heading; indented bullets stay in their step; italics are removed; a Nutrition section becomes the imported panel. |
 | BR-128 | (FR-IMP-13) A photo import's credit is Personal with the optional source name typed on the import form (e.g. "Grandma Ruth's card") and no URL. |
 | BR-129 | (FR-IMP-13) The model writes `[unclear]` for what it cannot read; those lines are warnings on the review page. A recipe from a photo cannot be saved while an ingredient amount (the part before the unit or name) still holds `[unclear]`; elsewhere a leftover marker only warns. |
 | BR-130 | (FR-IMP-13) Photo import is unavailable, with a message saying why, when the AI parser is off, the model is not marked image-capable, or the monthly cap is reached; nothing is sent in any of these cases. |
@@ -279,6 +279,9 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 | BR-134 | (ADR 0062) Under a Yield, Makes or Servings heading a line is that fact without a keyword; other lines there go to the notes. In a yield, "approximately", "approx.", "roughly", "around", "about" and "~" read as "about", and words after "of" following the unit are dropped ("Approximately 1 1/2 cups of sauce" → "about 1 1/2 cups"). Time headings accept a bare "10 minutes" and "~10 minutes". |
 | BR-135 | (FR-SCL-06, ADR 0062) When an import states no yield, the review prefills Makes with the BR-111 estimate in US cups (Tbsp under ¼ cup, quarts from 8 cups, to ½, ⅓ or ¼) and warns, naming what was not counted; no estimate when nothing counts or more than half the lines with an amount do not. Saved unchanged it is an Estimated yield; changed, it is Entered. |
 | BR-136 | (FR-IMP-09, ADR 0062) The AI parser is asked for `yield:` only when the text states it, and for one recipe-md document per recipe or version (a batch size goes in the notes); every valid document becomes a draft. "Re-parse with AI" on one draft keeps the document whose title matches it (same title, else most title words in common, else the first). An AI yield that is not an amount becomes a remark. |
+| BR-138 | (FR-REC-02, ADR 0065, #72) Steps box, editor and every import: a line `## Name` (also `##Name`, `### Name`) or a short line ending in ":" starts a section; each section is numbered from 1. `**Heading:**` (colon inside or right after the bold) at the start of a step, or on its own line just before it, is the step's heading. Bold without the colon is bold text. The box writes sections as `## Name` and headings as `1. **Heading:**` with the text indented below. A plain line with no marker is a step. |
+| BR-139 | (FR-REC-01, FR-VIEW-01/02, ADR 0065, #72) Step text keeps `**bold**` (`__bold__` is stored as `**`), `*italic*` and `++underline++`. A marker counts only with a partner and with no space just inside it. Pages show them as strong, em and u around encoded text (SEC-22); headings and section names are plain; search, JSON-LD, timers and the pan reader use the text without markers. |
+| BR-140 | (FR-REC-01, FR-REC-03, ADR 0065, #72) Ingredients: a line `## Name` (also `##Name`, `### Name`) is a group heading, as are "Name:" and "For the …" lines (unchanged). The box writes groups as `## Name`. |
 | BR-137 | (FR-IMP-14, ADR 0063) recipe-md image references (`image:` and the first `![…](path)` under a step) are resolved only inside the zip, relative to the recipe file's folder; web addresses, absolute paths and paths above the zip's root are never opened. A missing or refused image is a review warning naming the path, never a failed import; a plain .md that names images is told to import the .zip. On save, a step image goes to the step with the same text, else the same position when the step count is unchanged, else it is left out with a notice. |
 
 ### 4.3 Scaling and conversion
@@ -453,7 +456,7 @@ The app is internet-reachable through the tunnel, so it is built as a public web
 | --- | --- |
 | SEC-20 | All database access via EF Core LINQ or parameterized SQL. `FromSqlRaw`/`ExecuteSqlRaw` with string interpolation is banned (analyzer + test). |
 | SEC-21 | FTS5 search input is tokenized and quoted by the app; raw user input is never passed as an FTS query expression. |
-| SEC-22 | All output is Razor-encoded. User Markdown (notes, descriptions) renders with Markdig with raw HTML disabled, then passes through an HTML sanitizer allow-list. |
+| SEC-22 | All output is Razor-encoded. User Markdown (notes, descriptions) renders with Markdig with raw HTML disabled, then passes through an HTML sanitizer allow-list. Step emphasis (BR-139) is built as strong, em and u tags around encoded text; no HTML is parsed from step text. |
 | SEC-23 | Content-Security-Policy: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. No inline event handlers. No inline script except the recipe page's JSON-LD data block (`application/ld+json`, never run, encoded so it holds no `< > &`; ADR 0050). |
 | SEC-24 | Shell commands (installer, backup) never interpolate user input; the app never invokes a shell. |
 
@@ -985,7 +988,8 @@ One-paragraph description.
 
 1. Brown the chicken...
    ![Step 1](images/step-01.jpg)
-2. Add the onion...
+2. **Soften the onion:**
+   Add the onion and cook **until soft**...
 
 ## Notes
 
@@ -1125,6 +1129,13 @@ Each criterion is written Given / When / Then and becomes at least one automated
 | AC-147 | Given a zip whose .md names an image that is missing or not an image, when it is imported, then the recipe imports with a warning naming the path, and unticking "Save the images" saves it without images. |
 | AC-148 | Given a zip with a `../` or absolute entry, an encrypted entry, more than 2,000 entries, more than 200 MB unpacked or more than 25 recipes, when it is imported, then it is refused with a clear message and no job or file is written. |
 | AC-149 | Given Import AI response and a recipe .zip, when a block is saved as a variant with "Save the images" ticked, then the variant has the zip's finish and step images. |
+| AC-150 | Given steps `## Pepper Steak`, five steps, `##Rice`, five steps (or the same with `Pepper Steak:` and `Rice:`), when saved, then the recipe shows two sections of five steps each numbered from 1, and no step reads "Pepper Steak" or "Rice". |
+| AC-151 | Given `## Crust`, `1. **Make the dough:**` with text below, `2. …`, `## Filling`, `3. …`, when saved and opened in the editor, then the step headings are kept and the box shows each section numbered from 1 with `## Name` lines. |
+| AC-152 | Given `1. **Brown the meat**` with text on the next line, then one step whose text starts with bold "Brown the meat" and has no heading; `**Sear.** Brown the meat` is bold text too; `**Rinse:**` gives the heading "Rinse". |
+| AC-153 | Given a step `Stir **gently**, *never* ++whisk++ <b>…</b>`, then the recipe page, print and cook mode show strong, em and u, the `<b>` as text, and no asterisks; JSON-LD has the plain text. |
+| AC-154 | In the steps toolbar, B with words selected wraps them in `**`; with nothing selected it inserts `****` with the cursor inside; a second click removes it; Section on a line adds `## `; Step heading turns the line into `**…:**`. |
+| AC-155 | Given steps in the editor, when the Preview tab is chosen, then the steps are shown with their sections, numbering, headings and emphasis, without saving. |
+| AC-156 | Given ingredients `## For the crust` and `For the filling:`, when saved and opened in the editor, then the recipe has the two groups and the box shows both as `## Name`. |
 | AC-120 | Given two recipes titled "Chocolate Custard" and "Vanilla Custard" with overlapping ingredients at double amounts, then both are imported as separate drafts. |
 | AC-17 | Given the AI parser is disabled, then no request is made to any AI host during any import (asserted by test). Given it is enabled with the Claude provider, when a blog-prose fixture with no structure is imported, then a draft with ingredients and steps reaches the review screen with AI-parsed fields marked, and nothing is saved until the user confirms. |
 | AC-18 | Given an OpenAI-compatible endpoint at 192.168.1.50:11434 is configured, then calls to it succeed while any other private address is still refused; the saved API key never appears in the UI, logs or audit; when the monthly cap is reached, AI parsing pauses with a message and the rules-based parser is used; a model reply containing HTML or script is stored as inert text. |
@@ -1334,6 +1345,7 @@ Reuse this shape per milestone: "Start M<n> from section 9.10. In scope: <IDs>. 
 
 ## Changelog
 
+- v0.36 (2026-12-18): Step sections, headings and emphasis (ADR 0065, #72). BR-138 — `## Name` sections numbered from 1 and `**Heading:**` step headings, in the editor and every import; bold without the colon is bold text. BR-139 — bold, italic and underline kept in step text and shown as strong, em and u (SEC-22 amended). BR-140 — `## Name` ingredient groups. BR-127 — the bold line before a numbered item needs its colon. 9.7 example shows a step heading and emphasis. AC-150 to AC-156.
 - v0.35 (2026-12-13): BR-10 — the source link opens in a new tab on the recipe and print pages (#58).
 - v0.34 (2026-12-13): Backup mount check (ADR 0064, #51). FR-BKP-12 — the kernel's mount table replaces the marker file; `Backup:LocalFolders` for folders deliberately on the server's disk (owner, after comparing with PennyWarden). FR-BKP-09 — apply-config lists each folder's mount and warns when one is not mounted. FR-OPS-02 — Health shows the mount source or "not mounted". AC-88 — "with the share unmounted". 9.6 setup drops the marker step.
 - v0.33 (2026-12-13): Recipe .zip import (ADR 0063, #53). FR-IMP-14 — import an export .zip with its images on the Import page and Import AI response, at most 25 recipes per zip (owner). BR-137 — image references resolved inside the zip only; warnings, never failures; step images follow their step text. SEC-50 adds .zip; SEC-51 zip caps. 7.2 `?handler=ZipImage` on the review and AI response pages; 8.5 ImportJob SourceKind Zip and the batch folder's `zip-<n>.webp`; 9.7 image lines are read on import. AC-145 to AC-149.

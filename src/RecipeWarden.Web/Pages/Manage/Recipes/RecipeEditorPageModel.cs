@@ -63,6 +63,13 @@ public abstract class RecipeEditorPageModel(TagService tags) : PageModel
         // By full path: the import review page (Pages/Manage/Import) shares this model and would not find it by name.
         Partial("/Pages/Manage/Recipes/_IngredientPreview.cshtml", IngredientLineParser.ParseList(Input.Ingredients));
 
+    /// <summary>
+    /// BR-138, BR-139 (#72): the Steps Preview tab. The box read with the same rules as saving, shown the way the recipe
+    /// page shows it (htmx partial; POST with antiforgery; nothing is saved).
+    /// </summary>
+    public PartialViewResult OnPostStepsPreview() =>
+        Partial("/Pages/Manage/Recipes/_StepsPreview.cshtml", StepTextRules.Split(Input.Steps));
+
     private IReadOnlyList<TagSummary> allTags = [];
 
     /// <summary>

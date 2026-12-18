@@ -72,7 +72,7 @@ public sealed class FR_REC_02_RecipeEditorTests(RecipeWardenFactory factory) : I
         var id = await factory.RecipeIdAsync(slug);
 
         var form = await editor.GetStringAsync($"/manage/recipes/{id}/edit", Ct);
-        form.ShouldContain("For the chili:");
+        form.ShouldContain("## For the chili"); // BR-140 (#72)
         // ADR 0016: the saved tags show as ticked in the picker ("dinner" matched the built-in Dinner tag).
         form.ShouldContain("<span class=\"chip\">Dinner</span>");
         form.ShouldContain("<span class=\"chip\">spicy</span>"); // UX-13: chips in the closed tag dropdown
