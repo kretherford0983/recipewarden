@@ -126,6 +126,7 @@ public static class RecipeWardenHost
         services.AddScoped<Permissions>();
         services.AddRecipeWardenRateLimits(builder.Configuration);
         services.AddHostedService<TrashPurgeService>(); // BR-05
+        services.AddHostedService<StepReviewStartup>(); // BR-141 (#73): once, after the upgrade to 1.1.1
 
         // M7 Operations (ADR 0037 to 0041): the request's user and IP are the audit actor; backups and health run in the background.
         services.AddHttpContextAccessor();

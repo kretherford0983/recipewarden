@@ -29,6 +29,8 @@ internal sealed class RecipeTestScope : IAsyncDisposable
 
     public AppDbContext Db => scope.ServiceProvider.GetRequiredService<AppDbContext>();
     public RecipeService Recipes => scope.ServiceProvider.GetRequiredService<RecipeService>();
+    public StepReviewService StepReview => scope.ServiceProvider.GetRequiredService<StepReviewService>();
+    public Settings.SettingsStore Settings => scope.ServiceProvider.GetRequiredService<Settings.SettingsStore>();
     public RecipeSearchService Search => scope.ServiceProvider.GetRequiredService<RecipeSearchService>();
     public TagService Tags => scope.ServiceProvider.GetRequiredService<TagService>();
     public CollectionService Collections => scope.ServiceProvider.GetRequiredService<CollectionService>();
