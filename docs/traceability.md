@@ -532,7 +532,7 @@ rules, stored for search, "free of").
 | AC-149 | Done | Import AI response zip → variant saved with the zip's images; folder id checked; folder purged after 30 days | Infra `FR_IMP_14_ZipImportServiceTests`; Web `FR_IMP_14_ZipImportPageTests` |
 | BR-10 (#58) | Done | source link opens in a new tab on the recipe and print pages, `rel="noopener noreferrer nofollow"` kept | Web `FR_VIEW_01_ReadingViewTests`, `FR_EXP_01_PrintCookExportPageTests` |
 
-### 1.1.1 Step sections, headings and emphasis (ADR 0065, #72; owner decisions 2026-12-18)
+### 1.1.1 Step sections, headings and emphasis, and the one-time step review (ADR 0065, #72; ADR 0066, #73; owner decisions 2026-12-18)
 
 | ID | Status | Implementation | Tests |
 | --- | --- | --- | --- |
@@ -543,3 +543,6 @@ rules, stored for search, "free of").
 | AC-154 | Done | `editor.js` toolbar (Section, Step heading, B, I, U; Group heading for ingredients), Ctrl/Cmd shortcuts | Web `BR_138_StepSectionsPageTests` (markup); E2E `W2_StepToolbarTests` |
 | AC-155 | Done | Steps Edit / Preview tabs; `?handler=StepsPreview` partial (antiforgery) | Web `BR_138_StepSectionsPageTests`; E2E `W2_StepToolbarTests` |
 | BR-140 / AC-156 | Done | `IngredientLineParser` reads `## Name`; the box and recipe-md export write and read it | Importers `BR_140_IngredientGroupTests`; Web `BR_138_StepSectionsPageTests` |
+| BR-141 / AC-157 | Done | `StepReviewRules` (Core); `StepReviewService.RunOnceAsync` reads every recipe, trash included, and changes none | Core `BR_141_StepReviewRulesTests`; Infra `BR_141_StepReviewServiceTests` |
+| AC-158 | Done | `StepReviewStartup` hosted service; `Review.StepSections.Done` recorded once | Infra `BR_141_StepReviewServiceTests`; Web `BR_141_StepReviewPageTests` |
+| AC-159 | Done | `/admin/step-review` (Admin), notice on /admin and /manage for Admins, Done and Clear all (audited), saving the recipe takes it off | Web `BR_141_StepReviewPageTests`, `AC_70_AuthMatrixTests` |

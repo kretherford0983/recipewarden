@@ -1,0 +1,57 @@
+@page "/admin/step-review"
+@model RecipeWarden.Web.Pages.Admin.StepReviewModel
+@{
+    ViewData["Title"] = "Recipes to review";
+}
+<div class="page-head">
+    <div>
+        <h1>Recipes to review</h1>
+        <p class="lead">Before this version, a section name typed without a colon (like “Rice” above its steps) was
+            saved as a step of its own. These recipes have steps that look like that. Nothing was changed.</p>
+    </div>
+</div>
+<details class="field-help">
+    <summary>How to fix one</summary>
+    <p>Open the recipe, put <code>##</code> in front of the name (or use <strong>Section</strong> above the steps),
+        check the Preview tab and save. Saving takes the recipe off this list; so does <strong>Done</strong> when the
+        steps are fine as they are.</p>
+</details>
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+@if (Model.Items.Count == 0)
+{
+    <p class="empty-state">Nothing left to review.</p>
+}
+else
+{
+    <table class="list">
+        <thead><tr><th scope="col">Recipe</th><th scope="col">Steps that look like section names</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+        @foreach (var item in Model.Items)
+        {
+            <tr>
+                <td>
+                    <a href="/manage/recipes/@item.RecipeId/edit">@item.Title</a>
+                    @if (item.InTrash) { <span class="chip">in the trash</span> }
+                </td>
+                <td>@string.Join(", ", item.Names.Select(n => "“" + n + "”"))</td>
+                <td class="actions">
+                    <form method="post" action="/admin/step-review?handler=Done" asp-antiforgery="true">
+                        <input type="hidden" name="id" value="@item.RecipeId">
+                        <button type="submit" aria-label="Done: @item.Title">Done</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <details class="confirm">
+        <summary>Clear the whole list…</summary>
+        <form method="post" action="/admin/step-review?handler=Clear" asp-antiforgery="true">
+            <p>The review does not run again, so the list can't be brought back.</p>
+            <button type="submit">Clear all</button>
+        </form>
+    </details>
+}

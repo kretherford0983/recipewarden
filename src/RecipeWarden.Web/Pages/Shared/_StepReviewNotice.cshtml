@@ -1,0 +1,9 @@
+@model int
+@* BR-141, AC-159 (#73): shown to Admins while the one-time step review still lists recipes. *@
+@if (Model > 0)
+{
+    <div class="notice" role="note">
+        <p><strong>@Model @(Model == 1 ? "recipe" : "recipes") may have a section name saved as a step.</strong>
+            <a href="/admin/step-review">Review @(Model == 1 ? "it" : "them")</a></p>
+    </div>
+}

@@ -283,6 +283,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 | BR-138 | (FR-REC-02, ADR 0065, #72) Steps box, editor and every import: a line `## Name` (also `##Name`, `### Name`) or a short line ending in ":" starts a section; each section is numbered from 1. `**Heading:**` (colon inside or right after the bold) at the start of a step, or on its own line just before it, is the step's heading. Bold without the colon is bold text. The box writes sections as `## Name` and headings as `1. **Heading:**` with the text indented below. A plain line with no marker is a step. |
 | BR-139 | (FR-REC-01, FR-VIEW-01/02, ADR 0065, #72) Step text keeps `**bold**` (`__bold__` is stored as `**`), `*italic*` and `++underline++`. A marker counts only with a partner and with no space just inside it. Pages show them as strong, em and u around encoded text (SEC-22); headings and section names are plain; search, JSON-LD, timers and the pan reader use the text without markers. |
 | BR-140 | (FR-REC-01, FR-REC-03, ADR 0065, #72) Ingredients: a line `## Name` (also `##Name`, `### Name`) is a group heading, as are "Name:" and "For the …" lines (unchanged). The box writes groups as `## Name`. |
+| BR-141 | (FR-REC-02, ADR 0066, #73) Once, on the first start after the upgrade to 1.1.1, recipes (trash included) with a step that looks like a section name are listed for Admins: no heading or photo, one to four Title Case words, no digits, brackets or ending punctuation, and another step after it in the same section. Nothing is changed; Done, saving the recipe or Clear all takes recipes off the list, and the review does not run again. |
 
 ### 4.3 Scaling and conversion
 
@@ -692,6 +693,7 @@ Three zones: public reading pages, `/manage` for editors, `/admin` for admins. T
 | `/manage/recipes/{id}/nutrition` | A recipe's nutrition: how each line counted, a manual panel, allergen overrides (ADR 0035, 0036) | Editor |
 | /admin/ai | AI parser settings, test connection, image-capable flag and image test (ADR 0058), usage log and cap | Admin |
 | /admin/nutrition-data | USDA dataset version and refresh upload | Admin |
+| /admin/step-review | Recipes the one-time step review listed (BR-141): open, Done, Clear all | Admin |
 
 ### 7.3 Recipe page anatomy (desktop, top to bottom)
 
@@ -772,7 +774,7 @@ SQLite via EF Core 10 with code-first migrations applied at startup. Images live
 | UserPreference | UserId, Theme, Units, DefaultScale | Units: as written, US, metric or weight (ADR 0014). |
 | AuditEntry | Id, At, UserId, UserName, Action, EntityType, EntityId, Ip, DetailsJson | Append-only. UserName keeps the email (or "system", "anonymous", "cli:&lt;user&gt;") when an account is deleted; details hold changed property names, never values (ADR 0041). |
 | BackupRecord | Id, Kind (Manual/Scheduled/PreRestore/PreUpgrade), ScheduleId, StartedAt, CompletedAt, DestinationFolder, FileName, Bytes, Sha256, Encrypted, KeyFingerprint, Status (Running/Succeeded/Failed), Error, StartedBy, DeletedAt | The path is DestinationFolder + FileName. DeletedAt is set when retention or an Admin removes the file; the row stays as history (ADR 0037). |
-| AppSetting | Key, Value | Schedule, retention, site name, defaults. |
+| AppSetting | Key, Value | Schedule, retention, site name, defaults; the one-time step review's record and list (BR-141). |
 | StorageSnapshot | Id, TakenAt, DbBytes, WalBytes, FreePages, MediaBytes, ImportBytes, BackupBytes, LogBytes, DataVolumeTotal, DataVolumeFree, BackupVolumeTotal, BackupVolumeFree | One per day; kept 400 days. Drives growth chart and projection. |
 | HealthCheckResult | Id, CheckName, RanAt, Status, Message, DurationMs | Latest per check shown on dashboard; 90 days history. |
 | AiGoalTemplate | Id, Key, Name, DetailsSchemaJson, InstructionTemplate, IsBuiltIn, IsActive, SortOrder | Seeded with the goal catalogue (4.9); built-ins can be edited or reset. |
@@ -1136,6 +1138,9 @@ Each criterion is written Given / When / Then and becomes at least one automated
 | AC-154 | In the steps toolbar, B with words selected wraps them in `**`; with nothing selected it inserts `****` with the cursor inside; a second click removes it; Section on a line adds `## `; Step heading turns the line into `**…:**`. |
 | AC-155 | Given steps in the editor, when the Preview tab is chosen, then the steps are shown with their sections, numbering, headings and emphasis, without saving. |
 | AC-156 | Given ingredients `## For the crust` and `For the filling:`, when saved and opened in the editor, then the recipe has the two groups and the box shows both as `## Name`. |
+| AC-157 | Given saved steps "Pepper Steak", five steps, "Rice", five steps, when the review runs after the upgrade, then the recipe is listed once with both names, the recipe is unchanged, and "Preheat the oven to 350°F." or "Rinse rice" would not be listed. |
+| AC-158 | Given the review has run, when the app starts again, then nothing is listed again; given a fresh install, its first start records the review without listing anything. |
+| AC-159 | Only Admins see the notice and `/admin/step-review`; Done and saving the recipe take it off the list; Clear all empties it; the posts need the antiforgery token. |
 | AC-120 | Given two recipes titled "Chocolate Custard" and "Vanilla Custard" with overlapping ingredients at double amounts, then both are imported as separate drafts. |
 | AC-17 | Given the AI parser is disabled, then no request is made to any AI host during any import (asserted by test). Given it is enabled with the Claude provider, when a blog-prose fixture with no structure is imported, then a draft with ingredients and steps reaches the review screen with AI-parsed fields marked, and nothing is saved until the user confirms. |
 | AC-18 | Given an OpenAI-compatible endpoint at 192.168.1.50:11434 is configured, then calls to it succeed while any other private address is still refused; the saved API key never appears in the UI, logs or audit; when the monthly cap is reached, AI parsing pauses with a message and the rules-based parser is used; a model reply containing HTML or script is stored as inert text. |
@@ -1345,7 +1350,7 @@ Reuse this shape per milestone: "Start M<n> from section 9.10. In scope: <IDs>. 
 
 ## Changelog
 
-- v0.36 (2026-12-18): Step sections, headings and emphasis (ADR 0065, #72). BR-138 — `## Name` sections numbered from 1 and `**Heading:**` step headings, in the editor and every import; bold without the colon is bold text. BR-139 — bold, italic and underline kept in step text and shown as strong, em and u (SEC-22 amended). BR-140 — `## Name` ingredient groups. BR-127 — the bold line before a numbered item needs its colon. 9.7 example shows a step heading and emphasis. AC-150 to AC-156.
+- v0.36 (2026-12-18): Step sections, headings and emphasis (ADR 0065, #72). BR-138 — `## Name` sections numbered from 1 and `**Heading:**` step headings, in the editor and every import; bold without the colon is bold text. BR-139 — bold, italic and underline kept in step text and shown as strong, em and u (SEC-22 amended). BR-140 — `## Name` ingredient groups. BR-127 — the bold line before a numbered item needs its colon. 9.7 example shows a step heading and emphasis. AC-150 to AC-156. One-time step review after the upgrade (ADR 0066, #73): BR-141, 7.2 `/admin/step-review`, AppSetting keys `Review.StepSections.Done` and `.Flags`, AC-157 to AC-159.
 - v0.35 (2026-12-13): BR-10 — the source link opens in a new tab on the recipe and print pages (#58).
 - v0.34 (2026-12-13): Backup mount check (ADR 0064, #51). FR-BKP-12 — the kernel's mount table replaces the marker file; `Backup:LocalFolders` for folders deliberately on the server's disk (owner, after comparing with PennyWarden). FR-BKP-09 — apply-config lists each folder's mount and warns when one is not mounted. FR-OPS-02 — Health shows the mount source or "not mounted". AC-88 — "with the share unmounted". 9.6 setup drops the marker step.
 - v0.33 (2026-12-13): Recipe .zip import (ADR 0063, #53). FR-IMP-14 — import an export .zip with its images on the Import page and Import AI response, at most 25 recipes per zip (owner). BR-137 — image references resolved inside the zip only; warnings, never failures; step images follow their step text. SEC-50 adds .zip; SEC-51 zip caps. 7.2 `?handler=ZipImage` on the review and AI response pages; 8.5 ImportJob SourceKind Zip and the batch folder's `zip-<n>.webp`; 9.7 image lines are read on import. AC-145 to AC-149.
