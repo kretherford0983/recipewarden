@@ -32,6 +32,49 @@
         </form>
     </div>
 
+    @* BR-145, ADR 0058 D7 (#79): photos of the original card or page, shown under the source on the recipe page. *@
+    <h3 id="card-photos">Recipe card photos</h3>
+    <p class="hint">Photos of the original recipe card or page, in order (front, then back). Up to @RecipeWarden.Core.Recipes.CardPhotoRules.MaxCardPhotos.</p>
+    @if (Model.CardImageIds.Count > 0)
+    {
+        <ol class="card-photos">
+            @for (var i = 0; i < Model.CardImageIds.Count; i++)
+            {
+                <li class="photo-row">
+                    <img class="thumb" src="/media/@Model.CardImageIds[i]/thumb" alt="Recipe card, photo @(i + 1)">
+                    @if (i > 0)
+                    {
+                        <form method="post" action="/manage/recipes/@Model.Id/edit?handler=MoveCardPhoto" asp-antiforgery="true">
+                            <input type="hidden" name="position" value="@i">
+                            <input type="hidden" name="delta" value="-1">
+                            <button type="submit" class="small">Move up <span class="visually-hidden">card photo @(i + 1)</span></button>
+                        </form>
+                    }
+                    @if (i < Model.CardImageIds.Count - 1)
+                    {
+                        <form method="post" action="/manage/recipes/@Model.Id/edit?handler=MoveCardPhoto" asp-antiforgery="true">
+                            <input type="hidden" name="position" value="@i">
+                            <input type="hidden" name="delta" value="1">
+                            <button type="submit" class="small">Move down <span class="visually-hidden">card photo @(i + 1)</span></button>
+                        </form>
+                    }
+                    <form method="post" action="/manage/recipes/@Model.Id/edit?handler=RemoveCardPhoto" asp-antiforgery="true">
+                        <input type="hidden" name="position" value="@i">
+                        <button type="submit" class="small">Remove <span class="visually-hidden">card photo @(i + 1)</span></button>
+                    </form>
+                </li>
+            }
+        </ol>
+    }
+    @if (Model.CardImageIds.Count < RecipeWarden.Core.Recipes.CardPhotoRules.MaxCardPhotos)
+    {
+        <form class="photo-row" method="post" action="/manage/recipes/@Model.Id/edit?handler=CardPhoto" enctype="multipart/form-data" asp-antiforgery="true">
+            <label for="card-photo">Add a card photo</label>
+            <input id="card-photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp" required>
+            <button type="submit">Upload</button>
+        </form>
+    }
+
     @if (Model.StepPhotos.Count > 0)
     {
         <h3>Steps</h3>
