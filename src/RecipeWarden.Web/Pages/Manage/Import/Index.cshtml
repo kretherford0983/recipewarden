@@ -1,5 +1,6 @@
 @page "/manage/import"
 @model RecipeWarden.Web.Pages.Manage.Import.IndexModel
+@using RecipeWarden.Core.AiParser
 @using RecipeWarden.Core.Security
 @{
     ViewData["Title"] = "Import";
@@ -80,13 +81,33 @@
     @* FR-IMP-13, W11, ADR 0058: shown only when the AI parser is on and its model can read images (AC-126). *@
     <section aria-labelledby="photo-heading" class="import-box">
         <h2 id="photo-heading">From photos</h2>
-        <p class="hint">A recipe card, a printed page or a cookbook: 1 to @RecipeWarden.Core.AiParser.PhotoImportRules.MaxPhotos photos of one recipe (JPEG, PNG or WebP,
-            10 MB each), chosen in reading order (front, then back). The photos are sent to the AI service your Admin set up, without their
-            location or camera details; the recipe comes back here for review.</p>
+        <p class="hint">A recipe card, a printed page or a cookbook: up to @PhotoImportRules.MaxPhotos photos of one recipe (JPEG, PNG or WebP,
+            10 MB each), one per slot in reading order: the card's front, then its back, or the book's pages in turn. The photos are sent
+            to the AI service your Admin set up, without their location or camera details; the recipe comes back here for review.</p>
         <form method="post" action="/manage/import?handler=Photos" enctype="multipart/form-data" asp-antiforgery="true" data-progress="Reading the photos…">
+            @* BR-142, AC-160, ADR 0067: one photo per slot, sent in slot order. Without script all slots show. *@
+            <ol class="photo-slots" data-visible="@PhotoImportRules.VisibleSlots">
+                @for (var i = 0; i < PhotoImportRules.MaxPhotos; i++)
+                {
+                    <li class="photo-slot field">
+                        <label for="photo-@i">@PhotoImportRules.SlotLabel(i)</label>
+                        <input id="photo-@i" name="photos" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                               data-max-bytes="@UploadRules.MaxImageBytes" required="@(i == 0)">
+                        <img class="photo-thumb" alt="" hidden>
+                        <span class="slot-actions" hidden>
+                            @if (i > 0)
+                            {
+                                <button type="button" class="link" data-slot-up>Move up</button>
+                            }
+                            <button type="button" class="link" data-slot-clear>Clear</button>
+                        </span>
+                    </li>
+                }
+            </ol>
+            <button type="button" class="small" data-add-slot hidden>Add another photo</button>
             <div class="field">
-                <label for="photos">Photos</label>
-                <input id="photos" name="photos" type="file" multiple required accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" data-max-bytes="@UploadRules.MaxImageBytes">
+                <label for="RecipeTitle">Recipe title <span class="hint">(optional; helps when a page shows more than one recipe, e.g. "Pecan Crescent Cookies")</span></label>
+                <input id="RecipeTitle" name="RecipeTitle" maxlength="@RecipeWarden.Core.Recipes.PublishRules.MaxTitleLength">
             </div>
             <div class="field">
                 <label for="SourceName">Where it came from <span class="hint">(optional, e.g. "Grandma Ruth's card")</span></label>

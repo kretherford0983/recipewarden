@@ -40,6 +40,7 @@ public static class AiProtocol
     /// <summary>
     /// FR-IMP-13, ADR 0058: the same turn with JPEG photos before the text, in order. Claude takes base64 image blocks;
     /// OpenAI-compatible endpoints take <c>image_url</c> parts with a data URL. With no photos this is the text request.
+    /// ADR 0067: with two or more photos each image follows a "Photo N of M" text part.
     /// </summary>
     public static byte[] Request(AiProvider provider, string model, string system, string user, IReadOnlyList<byte[]> jpegs,
         int maxTokens = AiParserRules.MaxOutputTokens)
@@ -51,9 +52,15 @@ public static class AiProtocol
         }
 
         var content = new JsonArray();
-        foreach (var jpeg in jpegs)
+        for (var i = 0; i < jpegs.Count; i++)
         {
-            var data = Convert.ToBase64String(jpeg);
+            // BR-142, AC-161: with several photos, each is preceded by its "Photo N of M" label.
+            if (PhotoImportRules.PhotoLabel(i, jpegs.Count) is { } label)
+            {
+                content.Add(new JsonObject { ["type"] = "text", ["text"] = label });
+            }
+
+            var data = Convert.ToBase64String(jpegs[i]);
             content.Add(provider == AiProvider.Claude
                 ? new JsonObject
                 {
