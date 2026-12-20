@@ -15,6 +15,10 @@ The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.
 - Handwritten amounts or changes beside a printed recipe go into Notes as "Handwritten:" lines; the printed amounts
   are the recipe, and review lists each handwritten line so the amounts can be checked against the photo.
 
+### Edit recipe-card photos after saving (#79)
+- The recipe editor's Photos panel has a "Recipe card photos" section: add a photo of the original card or page to any
+  recipe (up to 4), move photos up or down, or remove one. The recipe page and the zip export follow the order.
+
 ## 1.1.1 — unreleased
 
 ### Step sections, step headings and emphasis (#72)

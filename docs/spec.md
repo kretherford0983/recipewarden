@@ -1,6 +1,6 @@
-# RecipeWarden — Specification v0.37
+# RecipeWarden — Specification v0.38
 
-Version 0.37 · 2026-12-19
+Version 0.38 · 2026-12-19
 
 ## 1. Overview
 
@@ -90,7 +90,7 @@ Requirements carry stable IDs (FR = functional, NFR = non-functional) used by th
 | FR-IMP-10 | AI usage visibility: a log of each call (provider, model, tokens in/out, duration, result), a monthly token total on the admin dashboard, a "Test connection" button, and an optional monthly token cap after which AI parsing pauses and the rules-based parser is used. | S |
 | FR-IMP-11 | Second opinion on imported ingredients (ADR 0051): when the Python worker is available, each imported ingredient line is also read by the NLP parser; lines where the readings disagree on quantity, unit or food (BR-118) are marked on the review page with the other reading. The imported text is never changed automatically. | S |
 | FR-IMP-12 | (M10, ADR 0059) Site-specific extraction: for a URL whose host has a site-specific scraper, the scraper's reading is used when the JSON-LD/microdata reading is missing or incomplete (BR-117), while an Admin has site readers turned on (off by default); the review page names the method. | C |
-| FR-IMP-13 | (M8b, ADR 0058; ADR 0067) Import from 1 to 4 photos (JPEG, PNG, WebP) through the AI parser (D-13): offered only when the AI parser is on and its model is marked as image-capable; one photo per numbered slot, so a card's front and back or a recipe across two book pages is read as one recipe, with an optional recipe title as a hint; photos are re-encoded without metadata before sending; the result validates as recipe-md v1 and goes to review with the photos shown; the photos can be kept with the recipe as recipe-card images (kept by default). | S |
+| FR-IMP-13 | (M8b, ADR 0058; ADR 0067) Import from 1 to 4 photos (JPEG, PNG, WebP) through the AI parser (D-13): offered only when the AI parser is on and its model is marked as image-capable; one photo per numbered slot, so a card's front and back or a recipe across two book pages is read as one recipe, with an optional recipe title as a hint; photos are re-encoded without metadata before sending; the result validates as recipe-md v1 and goes to review with the photos shown; the photos can be kept with the recipe as recipe-card images (kept by default), which the recipe editor can add to, reorder and remove (BR-145). | S |
 | FR-IMP-14 | (ADR 0063, #53) Import a recipe .zip — what the exporter writes (FR-EXP-02/03): recipe-md files with their `images/` — on the Import page (each recipe a draft to review, at most 25 per zip) and on Import AI response (saved as the variant, or the replaced original); the finish and step images it names are shown on review and saved with the recipe when ticked (ticked by default). | S |
 
 ### 3.3 Organization and search (ORG / SRCH)
@@ -287,6 +287,7 @@ These rules are enforced in the domain layer (not only the UI) and each has unit
 | BR-142 | (FR-IMP-13, ADR 0067, #78) The photo form has one slot per photo, "Photo 1 (front)", "Photo 2 (back)", then "Photo 3" and "Photo 4" ("Add another photo"); each slot shows a thumbnail with Move up and Clear. Photos are sent in slot order, empty slots skipped, and with two or more each image follows a "Photo N of M" label. |
 | BR-143 | (FR-IMP-13, ADR 0067, #78) The model writes only the one recipe that carries across the photos, or the one with the recipe title the Editor typed, ignoring other recipes' text in the frame, their yields included. The optional title is one line of at most 200 characters, refused otherwise before anything is sent, and kept with the photos for "Re-parse with AI". |
 | BR-144 | (FR-IMP-13, ADR 0067, #78) Printed amounts and wording are the recipe; handwritten amounts or changes go into Notes, each as its own line starting "Handwritten:", and review lists each such line with the warning "Handwritten notes were found. Check the amounts against the photo". It only warns. |
+| BR-145 | (FR-IMP-13, FR-REC-02, #79) The recipe editor's photo panel lists the recipe-card photos in order with Move up, Move down and Remove, and "Add a card photo" (UploadValidator and SEC-52, like other photos) on any recipe, up to 4; a fifth is refused with a message before anything is stored. Like the other photos these leave the form's version alone (BR-06). A removed photo goes with the unreferenced-image cleanup. The recipe page and the Markdown zip export follow the order. |
 
 ### 4.3 Scaling and conversion
 
@@ -667,7 +668,7 @@ Three zones: public reading pages, `/manage` for editors, `/admin` for admins. T
 | `/shopping/{id}/staples` | Staples walk-through: recipe staples, then the rest by location; adds restock items (FR-SHOP-05) | Editor |
 | `/manage/staples` | The household staples list: add, edit, remove; kitchen locations (FR-SHOP-05, BR-49) | Editor |
 | `/manifest.webmanifest`, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`, `/icons/*` | Web app manifest and icons (UX-15, ADR 0060) | Anonymous |
-| `/manage/recipes/new`, `/manage/recipes/{id}/edit` | Recipe editor | Editor |
+| `/manage/recipes/new`, `/manage/recipes/{id}/edit` | Recipe editor; on edit, photo handlers for the finish image, step photos and recipe-card photos (`CardPhoto`, `MoveCardPhoto`, `RemoveCardPhoto`, BR-145) | Editor |
 | `/manage/import` | Import from a URL, pasted text or HTML, files including a recipe .zip (ADR 0024, ADR 0063) or photos when FR-IMP-13 applies (ADR 0058); imports waiting for review | Editor |
 | `/manage/import/{id}/review` | Review an import in the editor form, then save or discard (ADR 0025); a photo import's photos through `?handler=Photo&n=` (ADR 0058); a zip import's images through `?handler=ZipImage&n=` (ADR 0063) | Editor |
 | `/manage/kitchen` | Kitchen inventory: add, presets, retire, restore (W5) | Editor |
@@ -728,7 +729,7 @@ SQLite via EF Core 10 with code-first migrations applied at startup. Images live
 | IngredientGroup | Id, RecipeId, Name, SortOrder | "For the sauce". Optional. |
 | RecipeIngredient | Id, RecipeId, GroupId, SortOrder, RawText, Quantity, QuantityMax, QuantityText, UnitId, Name, FoodId, Preparation, State (raw/cooked/…), IsOptional, Note, ParseConfidence, Measure (Auto/Weight/AsWritten, BR-122) | RawText always kept (BR-04). Name is the parsed ingredient text, kept whether or not a Food matches (ADR 0009). FoodId is set on save by exact name or alias, and by a startup pass for unlinked lines; null when nothing matches (ADR 0013). |
 | Step | Id, RecipeId, SortOrder, Title, Text, ImageId, SectionName, TimerSeconds | Title is an optional step heading (ADR 0015). Timer parsed from text. A step photo follows its step across edits: same text, else same position (ADR 0023). |
-| RecipeCardImage | Id, RecipeId, Position, ImageId | FR-IMP-13, ADR 0058: photos kept from a photo import, in order; shown under the source, opened with the recipe's image rule (ADR 0022), deleted with the recipe. |
+| RecipeCardImage | Id, RecipeId, Position, ImageId | FR-IMP-13, ADR 0058: photos kept from a photo import or added in the editor (BR-145), in order (Position 0, 1, … kept without gaps); shown under the source, opened with the recipe's image rule (ADR 0022), deleted with the recipe. |
 | Image | Id (32 random hex), StoragePath, ContentType, Width, Height, Bytes, ThumbBytes, Sha256, AltText, SourceUrl, CreatedAt, CreatedById | Shared by finish and step images. WebP at most 2400 px plus a 640 px thumbnail under `<data>/media`; unused images are deleted after 24 hours (ADR 0022). |
 | RecipeTag | RecipeId, TagId | Composite PK. |
 | RecipeSlugAlias | Slug (PK), RecipeId, CreatedAt | Earlier published slugs; redirect to the current one (BR-02, ADR 0008). |
@@ -1094,7 +1095,7 @@ This matrix seeds `docs/traceability.md` in the repo. Test classes are named aft
 | FR-NUT-07 | BR-116, BR-54 | FoodSuggestion, `FoodSuggestionService`, Python matcher (ADR 0051, 0052); `/manage/nutrition` | Core, Infra, Web, pytest | AC-101, AC-102, AC-103 |
 | FR-IMP-11 | BR-118, BR-119 | `SecondOpinionRules`, `ImportService`, review page | Core, Infra (corpus), Web | AC-104 |
 | FR-IMP-12 (M10) | BR-117 | Site reader in the URL import order, behind an Admin switch (ADR 0059) | M10 | AC-110 to AC-112, AC-131 |
-| FR-IMP-13 | BR-128 to BR-131, BR-142 to BR-144; SEC-46, SEC-48, SEC-50, SEC-52 | AiProtocol image parts and labels, PhotoImportRules (Core), ImageEncoder.ForAi, ImportService.StartPhotosAsync, RecipeCardImage, `/manage/import` photo slots and recipe title, review photos and warnings, `/admin/ai` image test | Core PhotoImportRules, PhotoPagesRules; Importers AiProtocol; Infra PhotoImport; Web PhotoImport | AC-126 to AC-130, AC-160 to AC-163 |
+| FR-IMP-13 | BR-128 to BR-131, BR-142 to BR-145; SEC-46, SEC-48, SEC-50, SEC-52 | AiProtocol image parts and labels, PhotoImportRules (Core), ImageEncoder.ForAi, ImportService.StartPhotosAsync, RecipeCardImage, `/manage/import` photo slots and recipe title, review photos and warnings, `/admin/ai` image test, recipe editor card photos | Core PhotoImportRules, PhotoPagesRules, CardPhotoRules; Importers AiProtocol; Infra PhotoImport, CardPhotoEdit; Web PhotoImport, CardPhotoPage | AC-126 to AC-130, AC-160 to AC-166 |
 | FR-IMP-14 | BR-137; SEC-50, SEC-51, SEC-52, SEC-54 | RecipeZipRules, RecipeMarkdown image refs (Core), UploadValidator.CheckZip, RecipeZip, ZipImageService, ImportService and AiExchangeService zip reading; `/manage/import`, review and AI response pages | Core RecipeZipRules; Infra ZipImport; Web ZipImportPage | AC-145 to AC-149 |
 | FR-OPS-06 | BR-119; SEC-90–95; NFR-10 | `PythonWorker`, health section, CLI `python-selftest`, `import-compare` | Infra, Web, Cli, pytest, smoke and installer tests | AC-103, AC-105 to AC-109 |
 | FR-BKP-08 to 15 | BR-60–62; SEC-70, SEC-74, SEC-75 | Backup:AllowedFolders, apply-config, systemd drop-in, BackupSchedule, mount check (MountRules, ADR 0064), encryption (9.6.1) | Cli.Tests ApplyConfig; Infra.Tests BackupDestination, Retention, Encryption; installer container tests | AC-86, AC-87, AC-88, AC-89 |
@@ -1148,6 +1149,9 @@ Each criterion is written Given / When / Then and becomes at least one automated
 | AC-161 | With two or more photos, the request to either provider has a "Photo N of M" text part before each image, in order; one photo has no label. |
 | AC-162 | The instructions tell the model to ignore other recipes' text and yields and to put handwriting in Notes as "Handwritten:" lines; a typed recipe title is sent, also on "Re-parse with AI", and the source name never is; a title on two lines or over 200 characters is refused with a message and nothing is sent. |
 | AC-163 | Given two invented cookbook pages and a reply with "Handwritten:" note lines, review keeps the printed amounts in the ingredients and lists each handwritten line with the handwriting warning, also after "Re-parse with AI". |
+| AC-164 | An Editor can add card photos to any recipe, up to 4 (a fifth is refused with a message), and they show on the recipe page in the order added; the form's version does not change. |
+| AC-165 | Move up/down changes the order on the recipe page and in the Markdown zip export; Remove takes the photo off the recipe, positions stay without gaps, and the image is purged once nothing references it. |
+| AC-166 | Anonymous readers see the card photos but no controls; the add, move and remove handlers refuse them, and refuse a post without the antiforgery token. |
 | AC-120 | Given two recipes titled "Chocolate Custard" and "Vanilla Custard" with overlapping ingredients at double amounts, then both are imported as separate drafts. |
 | AC-17 | Given the AI parser is disabled, then no request is made to any AI host during any import (asserted by test). Given it is enabled with the Claude provider, when a blog-prose fixture with no structure is imported, then a draft with ingredients and steps reaches the review screen with AI-parsed fields marked, and nothing is saved until the user confirms. |
 | AC-18 | Given an OpenAI-compatible endpoint at 192.168.1.50:11434 is configured, then calls to it succeed while any other private address is still refused; the saved API key never appears in the UI, logs or audit; when the monthly cap is reached, AI parsing pauses with a message and the rules-based parser is used; a model reply containing HTML or script is stored as inert text. |
@@ -1357,6 +1361,7 @@ Reuse this shape per milestone: "Start M<n> from section 9.10. In scope: <IDs>. 
 
 ## Changelog
 
+- v0.38 (2026-12-19): Editing recipe-card photos after saving (#79). FR-IMP-13 — the editor can add to, reorder and remove card photos. BR-145; 7.2 edit handlers; 8.2 RecipeCardImage note; AC-164 to AC-166.
 - v0.37 (2026-12-19): Photo import across pages or sides (ADR 0067, #78). FR-IMP-13 and W11 — numbered photo slots and an optional recipe title. BR-142 — slots in order with "Photo N of M" labels. BR-143 — other recipes in the frame ignored; the title hint. BR-144 — handwriting kept in Notes as "Handwritten:" lines, with a review warning. SEC-46 — the typed recipe title may be sent; file names and the source name never are. AC-160 to AC-163.
 - v0.36 (2026-12-18): Step sections, headings and emphasis (ADR 0065, #72). BR-138 — `## Name` sections numbered from 1 and `**Heading:**` step headings, in the editor and every import; bold without the colon is bold text. BR-139 — bold, italic and underline kept in step text and shown as strong, em and u (SEC-22 amended). BR-140 — `## Name` ingredient groups. BR-127 — the bold line before a numbered item needs its colon. 9.7 example shows a step heading and emphasis. AC-150 to AC-156. One-time step review after the upgrade (ADR 0066, #73): BR-141, 7.2 `/admin/step-review`, AppSetting keys `Review.StepSections.Done` and `.Flags`, AC-157 to AC-159.
 - v0.35 (2026-12-13): BR-10 — the source link opens in a new tab on the recipe and print pages (#58).
