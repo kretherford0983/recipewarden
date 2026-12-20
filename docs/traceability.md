@@ -1,6 +1,6 @@
 # RecipeWarden — requirements traceability
 
-Seeded from docs/spec.md section 10 (v0.2, 2026-11-17); in step with spec v0.29. Keep in step with the spec and the test suite.
+Seeded from docs/spec.md section 10 (v0.2, 2026-11-17); in step with spec v0.38. Keep in step with the spec and the test suite.
 
 Test classes are named after requirement IDs (e.g. `FR_SCL_01_ScalingTests`) and tagged with `[Trait("Req", "FR-SCL-01")]`, so CI can print coverage per requirement and fail if any Must requirement has no test.
 
@@ -546,3 +546,20 @@ rules, stored for search, "free of").
 | BR-141 / AC-157 | Done | `StepReviewRules` (Core); `StepReviewService.RunOnceAsync` reads every recipe, trash included, and changes none | Core `BR_141_StepReviewRulesTests`; Infra `BR_141_StepReviewServiceTests` |
 | AC-158 | Done | `StepReviewStartup` hosted service; `Review.StepSections.Done` recorded once | Infra `BR_141_StepReviewServiceTests`; Web `BR_141_StepReviewPageTests` |
 | AC-159 | Done | `/admin/step-review` (Admin), notice on /admin and /manage for Admins, Done and Clear all (audited), saving the recipe takes it off | Web `BR_141_StepReviewPageTests`, `AC_70_AuthMatrixTests` |
+
+### 1.1.2 Photo import across pages or sides (ADR 0067, #78; owner decisions 2026-12-19)
+
+| ID | Status | Implementation | Tests |
+| --- | --- | --- | --- |
+| BR-142 / AC-160 | Done | `PhotoImportRules.SlotLabel`, `VisibleSlots`; `/manage/import` photo slots (one file each, no `capture`), `import.js` thumbnails, Move up, Clear, Add another photo; `OnPostPhotosAsync` skips empty slots | Core `FR_IMP_13_PhotoPagesRulesTests`; Infra `FR_IMP_13_PhotoImportServiceTests`; Web `FR_IMP_13_PhotoImportPageTests` |
+| BR-142 / AC-161 | Done | `PhotoImportRules.PhotoLabel`; `AiProtocol.Request` adds "Photo N of M" before each image (both providers), none for one photo | Core `FR_IMP_13_PhotoPagesRulesTests`; Importers `FR_IMP_13_AiProtocolImageTests`; Infra `FR_IMP_13_PhotoImportServiceTests` |
+| BR-143 / AC-162, SEC-46 | Done | `PhotoImportRules.Instructions`, `Prompt(count, title)`, `CheckTitleHint`; `title-hint.txt` beside the photos for re-parse; "Recipe title" box | Core `FR_IMP_13_PhotoPagesRulesTests`; Infra `FR_IMP_13_PhotoImportServiceTests`; Web `FR_IMP_13_PhotoImportPageTests` |
+| BR-144 / AC-163 | Done | `PhotoImportRules.HandwrittenLines`, `HandwrittenWarning`; `ImportService` warnings for photo jobs (start and re-parse) | Core `FR_IMP_13_PhotoPagesRulesTests`; Infra `FR_IMP_13_PhotoImportServiceTests` (invented two-page fixture); Web `FR_IMP_13_PhotoImportPageTests` |
+
+### 1.1.2 Editing recipe-card photos (#79)
+
+| ID | Status | Implementation | Tests |
+| --- | --- | --- | --- |
+| BR-145 / AC-164 | Done | `CardPhotoRules.CheckAdd` (Core); `RecipeService.AddCardImageAsync`, `RecipeForEdit.CardImageIds`; `/manage/recipes/{id}/edit?handler=CardPhoto` (UploadValidator, SEC-52, limit checked before storing) | Core `BR_145_CardPhotoRulesTests`; Infra `BR_145_CardPhotoEditTests`; Web `BR_145_CardPhotoPageTests` |
+| BR-145 / AC-165 | Done | `CardPhotoRules.Move`; `RecipeService.MoveCardImageAsync`, `RemoveCardImageAsync` (positions renumbered); `MoveCardPhoto`, `RemoveCardPhoto` handlers; `ImageStore.PurgeOrphansAsync` cleans up | Core `BR_145_CardPhotoRulesTests`; Infra `BR_145_CardPhotoEditTests`; Web `BR_145_CardPhotoPageTests` |
+| AC-166, SEC-30 | Done | Handlers under `/manage` (Editor policy) with antiforgery; the recipe page has no controls | Web `BR_145_CardPhotoPageTests` |
