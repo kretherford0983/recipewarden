@@ -29,6 +29,9 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
     /// <summary>ADR 0023: the saved steps and their photos.</summary>
     public IReadOnlyList<StepPhoto> StepPhotos { get; private set; } = [];
 
+    /// <summary>BR-145 (#79): the recipe-card photos, in order.</summary>
+    public IReadOnlyList<string> CardImageIds { get; private set; } = [];
+
     public string? PhotoError { get; private set; }
 
     public int Id { get; private set; }
@@ -119,6 +122,21 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
     /// <summary>ADR 0023: upload or replace the photo of the step at position <paramref name="step"/>.</summary>
     public Task<IActionResult> OnPostStepPhotoAsync([FromRoute] int id, int step, IFormFile? photo) => SavePhotoAsync(id, photo, step);
 
+    /// <summary>BR-145, AC-164 (#79): adds a recipe-card photo at the end, up to the limit (SEC-50 to SEC-52).</summary>
+    public Task<IActionResult> OnPostCardPhotoAsync([FromRoute] int id, IFormFile? photo) => SavePhotoAsync(id, photo, null, card: true);
+
+    /// <summary>BR-145, AC-165: moves a recipe-card photo one place up (−1) or down (+1).</summary>
+    public async Task<IActionResult> OnPostMoveCardPhotoAsync([FromRoute] int id, int position, int delta) =>
+        await recipes.MoveCardImageAsync(id, position, delta, Permissions.UserId(User), HttpContext.RequestAborted)
+            ? Redirect($"/manage/recipes/{id}/edit#card-photos")
+            : NotFound();
+
+    /// <summary>BR-145, AC-165: takes a recipe-card photo off the recipe.</summary>
+    public async Task<IActionResult> OnPostRemoveCardPhotoAsync([FromRoute] int id, int position) =>
+        await recipes.RemoveCardImageAsync(id, position, Permissions.UserId(User), HttpContext.RequestAborted)
+            ? Redirect($"/manage/recipes/{id}/edit#card-photos")
+            : NotFound();
+
     public async Task<IActionResult> OnPostRemoveFinishImageAsync([FromRoute] int id) =>
         await recipes.SetFinishImageAsync(id, null, Permissions.UserId(User), HttpContext.RequestAborted)
             ? Redirect($"/manage/recipes/{id}/edit#photos")
@@ -129,7 +147,7 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
             ? Redirect($"/manage/recipes/{id}/edit#photos")
             : NotFound();
 
-    private async Task<IActionResult> SavePhotoAsync(int id, IFormFile? photo, int? step)
+    private async Task<IActionResult> SavePhotoAsync(int id, IFormFile? photo, int? step, bool card = false)
     {
         var ct = HttpContext.RequestAborted;
         var current = await recipes.GetForEditAsync(id, ct);
@@ -139,7 +157,11 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
         }
 
         string? error;
-        if (photo is null || photo.Length == 0)
+        if (card && CardPhotoRules.CheckAdd(current.CardImageIds.Count) is { } full)
+        {
+            error = full; // checked first, so a refused photo is never stored
+        }
+        else if (photo is null || photo.Length == 0)
         {
             error = ChoosePhoto;
         }
@@ -152,7 +174,15 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
             {
                 var (imageId, imageError) = await images.SaveAsync(upload.Bytes, null, Permissions.UserId(User), ct);
                 error = imageError;
-                if (imageId is not null)
+                if (imageId is not null && card)
+                {
+                    error = await recipes.AddCardImageAsync(id, imageId, Permissions.UserId(User), ct);
+                    if (error is null)
+                    {
+                        return Redirect($"/manage/recipes/{id}/edit#card-photos");
+                    }
+                }
+                else if (imageId is not null)
                 {
                     var userId = Permissions.UserId(User);
                     _ = step is { } index
@@ -177,6 +207,7 @@ public sealed class EditModel(RecipeService recipes, TagService tags, Permission
         Status = current.Status;
         FinishImageId = current.FinishImageId;
         StepPhotos = current.StepPhotos;
+        CardImageIds = current.CardImageIds;
         SavedMeasures = current.Edit.Measures ?? new Dictionary<string, Core.Measurement.LineMeasure>();
     }
 }

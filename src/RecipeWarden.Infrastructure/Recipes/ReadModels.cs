@@ -41,6 +41,9 @@ public sealed record RecipeForEdit(int Id, string Slug, RecipeStatus Status, int
 
     /// <summary>ADR 0023: the saved steps, in order, with their photos (for the photo panel).</summary>
     public IReadOnlyList<StepPhoto> StepPhotos { get; init; } = [];
+
+    /// <summary>BR-145, ADR 0058 D7: the recipe-card photos, in order (for the photo panel).</summary>
+    public IReadOnlyList<string> CardImageIds { get; init; } = [];
 }
 
 /// <summary>ADR 0023: a saved step and its photo, for the editor's photo panel. <see cref="Index"/> is its position.</summary>

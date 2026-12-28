@@ -52,9 +52,12 @@ public sealed class IndexModel(ImportService imports, Infrastructure.Ai.AiParser
     /// FR-IMP-13, W11, ADR 0058: 1 to 4 photos read by the AI parser. Refused with the reason, and nothing sent, when
     /// photo import is unavailable (BR-130, AC-126).
     /// </summary>
-    public async Task<IActionResult> OnPostPhotosAsync(List<IFormFile> photos, string? sourceName, bool keepPhotos)
+    public async Task<IActionResult> OnPostPhotosAsync(List<IFormFile> photos, string? sourceName, string? recipeTitle, bool keepPhotos)
     {
         ArgumentNullException.ThrowIfNull(photos);
+
+        // BR-142, AC-160: one file per slot, in slot order; a slot left empty sends a nameless, empty part.
+        photos = [.. photos.Where(f => f.Length > 0 || !string.IsNullOrEmpty(f.FileName))];
         if (photos.Count > Core.AiParser.PhotoImportRules.MaxPhotos)
         {
             return await FailAsync(Core.AiParser.PhotoImportRules.TooMany);
@@ -71,7 +74,7 @@ public sealed class IndexModel(ImportService imports, Infrastructure.Ai.AiParser
                 input.Add(new ImportFile(f.FileName, s, f.Length));
             }
 
-            var start = await imports.StartPhotosAsync(input, sourceName, keepPhotos, Permissions.UserId(User), HttpContext.RequestAborted);
+            var start = await imports.StartPhotosAsync(input, sourceName, recipeTitle, keepPhotos, Permissions.UserId(User), HttpContext.RequestAborted);
             return start.Error is null ? Redirect($"/manage/import/{start.JobIds[0]}/review") : await FailAsync(start.Error);
         }
         finally

@@ -171,9 +171,15 @@ public sealed class AiParserService(AppDbContext db, SettingsStore settings, Saf
     /// FR-IMP-13, ADR 0058: photos (the SEC-48 JPEG copies, in order) → a recipe-md draft for review. Checked against
     /// BR-130 first, so nothing is sent when photo import is unavailable.
     /// </summary>
-    public async Task<AiParseResult> ParsePhotosAsync(IReadOnlyList<byte[]> jpegs, AiPurpose purpose, CancellationToken cancellationToken = default)
+    public async Task<AiParseResult> ParsePhotosAsync(IReadOnlyList<byte[]> jpegs, string? titleHint, AiPurpose purpose,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(jpegs);
+        if (PhotoImportRules.CheckTitleHint(titleHint) is { } badTitle)
+        {
+            return AiParseResult.NotUsed(badTitle); // SEC-46: only a one-line title is ever sent
+        }
+
         if (PhotoImportRules.CheckCount(jpegs.Count) is { } count)
         {
             return AiParseResult.NotUsed(count);
@@ -184,7 +190,8 @@ public sealed class AiParserService(AppDbContext db, SettingsStore settings, Saf
             return AiParseResult.NotUsed(reason);
         }
 
-        var call = await CallAsync(purpose, PhotoImportRules.Instructions, PhotoImportRules.Prompt(jpegs.Count), cancellationToken, images: jpegs)
+        var call = await CallAsync(purpose, PhotoImportRules.Instructions, PhotoImportRules.Prompt(jpegs.Count, titleHint), cancellationToken,
+            images: jpegs)
             .ConfigureAwait(false);
         if (call.Error is not null)
         {

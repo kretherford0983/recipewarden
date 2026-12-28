@@ -174,11 +174,100 @@ public sealed class RecipeService(AppDbContext db, TimeProvider clock, TagServic
     public async Task<RecipeForEdit?> GetForEditAsync(int id, CancellationToken cancellationToken = default)
     {
         var r = await LoadAggregate(db.Recipes.AsNoTracking()).FirstOrDefaultAsync(x => x.Id == id, cancellationToken).ConfigureAwait(false);
-        return r is null ? null : new RecipeForEdit(r.Id, r.Slug, r.Status, r.Version, ToEdit(r))
+        if (r is null)
+        {
+            return null;
+        }
+
+        return new RecipeForEdit(r.Id, r.Slug, r.Status, r.Version, ToEdit(r))
         {
             FinishImageId = r.FinishImageId,
             StepPhotos = r.Steps.OrderBy(s => s.SortOrder).Select((s, i) => new StepPhoto(i, s.Title, s.Text, s.ImageId)).ToList(),
+            CardImageIds = [.. (await CardsAsync(id, cancellationToken).ConfigureAwait(false)).Select(c => c.ImageId)],
         };
+    }
+
+    public const string CardRecipeMissing = "That recipe no longer exists.";
+
+    /// <summary>
+    /// BR-145, AC-164 (#79): adds an already stored image (SEC-52) as the recipe's last card photo, up to
+    /// <see cref="CardPhotoRules.MaxCardPhotos"/>. Null when added, else why not. Like the other photos it leaves the
+    /// form's version alone (BR-06).
+    /// </summary>
+    public async Task<string?> AddCardImageAsync(int id, string imageId, string userId, CancellationToken cancellationToken = default)
+    {
+        var recipe = await db.Recipes.FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
+        if (recipe is null)
+        {
+            return CardRecipeMissing;
+        }
+
+        var cards = await CardsAsync(id, cancellationToken, tracked: true).ConfigureAwait(false);
+        if (CardPhotoRules.CheckAdd(cards.Count) is { } error)
+        {
+            return error;
+        }
+
+        db.RecipeCardImages.Add(new RecipeCardImage { RecipeId = id, Position = cards.Count, ImageId = imageId });
+        Touch(recipe, userId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>BR-145, AC-165: moves the card photo at <paramref name="position"/> one place up (−1) or down (+1).</summary>
+    public async Task<bool> MoveCardImageAsync(int id, int position, int delta, string userId, CancellationToken cancellationToken = default)
+    {
+        var recipe = await db.Recipes.FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
+        var cards = await CardsAsync(id, cancellationToken, tracked: true).ConfigureAwait(false);
+        if (recipe is null || CardPhotoRules.Move(cards, position, delta) is not { } order)
+        {
+            return false;
+        }
+
+        Renumber(order);
+        Touch(recipe, userId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// BR-145, AC-165: takes the card photo at <paramref name="position"/> off the recipe; the image itself goes with the
+    /// unreferenced-image cleanup (ImageStore.PurgeOrphansAsync).
+    /// </summary>
+    public async Task<bool> RemoveCardImageAsync(int id, int position, string userId, CancellationToken cancellationToken = default)
+    {
+        var recipe = await db.Recipes.FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
+        var cards = await CardsAsync(id, cancellationToken, tracked: true).ConfigureAwait(false);
+        if (recipe is null || position < 0 || position >= cards.Count)
+        {
+            return false;
+        }
+
+        db.RecipeCardImages.Remove(cards[position]);
+        Renumber([.. cards.Where((_, i) => i != position)]);
+        Touch(recipe, userId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task<List<RecipeCardImage>> CardsAsync(int recipeId, CancellationToken ct, bool tracked = false)
+    {
+        var query = db.RecipeCardImages.Where(c => c.RecipeId == recipeId);
+        return await (tracked ? query : query.AsNoTracking()).OrderBy(c => c.Position).ThenBy(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    private static void Renumber(IReadOnlyList<RecipeCardImage> order)
+    {
+        for (var i = 0; i < order.Count; i++)
+        {
+            order[i].Position = i;
+        }
+    }
+
+    private void Touch(Recipe recipe, string userId)
+    {
+        recipe.UpdatedAt = clock.GetUtcNow();
+        recipe.UpdatedById = userId;
     }
 
     /// <summary>FR-VIEW-01. Drafts are found only when <paramref name="canSeeDrafts"/> (ADR 0009); old slugs redirect (ADR 0008).</summary>

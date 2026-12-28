@@ -775,6 +775,14 @@ table.conversions td input[name="aliases"] { min-width: 12rem; }
 /* FR-IMP-13, ADR 0058: photos on the review page and the recipe card on the recipe page. */
 .photo-strip, .recipe-cards ul { display: flex; flex-wrap: wrap; gap: .75rem; list-style: none; margin: .5rem 0 1rem; padding: 0; }
 .photo-strip img { display: block; max-height: 22rem; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }
+/* BR-145 (#79): recipe-card photos on the editor. */
+.card-photos { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+/* BR-142, ADR 0067: one photo per slot on the photo import form, with a thumbnail once chosen. */
+.photo-slots { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .75rem; }
+.photo-slot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem .75rem; margin: 0; }
+.photo-slot label, .photo-slot input[type=file] { grid-column: 1; }
+.photo-slot .photo-thumb { grid-column: 2; grid-row: 1 / span 3; max-height: 6rem; max-width: 8rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.photo-slot .slot-actions { grid-column: 1; display: flex; gap: 1rem; font-size: .875rem; }
 .recipe-cards { margin-top: .75rem; }
 .recipe-cards h3 { font-size: .95rem; margin: 0; }
 .recipe-cards img { display: block; max-height: 9rem; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }

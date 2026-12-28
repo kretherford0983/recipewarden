@@ -3,6 +3,22 @@
 Each release has a `## <version> — unreleased` section until it ships; the GitHub release carries the publish date.
 The first feature branch of a new release bumps `<VersionPrefix>` in `Directory.Build.props` and adds its section.
 
+## 1.1.2 — unreleased
+
+### Photo import across pages or sides (#78)
+- The photo import form has a slot per photo: "Photo 1 (front)", "Photo 2 (back)", and "Add another photo" up to 4.
+  Each slot shows a thumbnail with Move up and Clear, and on a phone offers the camera or the library. Photos are
+  read in slot order, each labelled "Photo 1 of 2" and so on for the AI.
+- The AI writes only the recipe that carries across the photos and ignores other recipes on the page, yields included.
+- An optional "Recipe title" tells the AI which recipe to read when a page has more than one; it is also used by
+  "Re-parse with AI". The source name still stays on the server.
+- Handwritten amounts or changes beside a printed recipe go into Notes as "Handwritten:" lines; the printed amounts
+  are the recipe, and review lists each handwritten line so the amounts can be checked against the photo.
+
+### Edit recipe-card photos after saving (#79)
+- The recipe editor's Photos panel has a "Recipe card photos" section: add a photo of the original card or page to any
+  recipe (up to 4), move photos up or down, or remove one. The recipe page and the zip export follow the order.
+
 ## 1.1.1 — unreleased
 
 ### Step sections, step headings and emphasis (#72)

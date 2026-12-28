@@ -157,15 +157,24 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
     /// FR-IMP-13, W11, BR-128 to BR-131, SEC-48, ADR 0058: 1 to 4 photos read by the AI parser's vision model. Nothing
     /// is sent when photo import is unavailable (BR-130) or a photo fails validation (SEC-50, SEC-51). Only the SEC-48
     /// JPEG copies are sent; they and the SEC-52 WebP copies are kept in the batch folder for 30 days, the upload is not.
+    /// BR-142 to BR-144, ADR 0067 (#78): the photos go in the order given, each labelled; <paramref name="titleHint"/>, the
+    /// recipe title the Editor typed, is sent with them and kept with the photos for "Re-parse with AI".
     /// </summary>
-    public async Task<ImportStart> StartPhotosAsync(IReadOnlyList<ImportFile> photos, string? sourceName, bool keepPhotos, string userId,
-        CancellationToken cancellationToken = default)
+    public async Task<ImportStart> StartPhotosAsync(IReadOnlyList<ImportFile> photos, string? sourceName, string? titleHint, bool keepPhotos,
+        string userId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(photos);
         if (PhotoImportRules.CheckCount(photos.Count) is { } count)
         {
             return ImportStart.Fail(count);
         }
+
+        if (PhotoImportRules.CheckTitleHint(titleHint) is { } badTitle)
+        {
+            return ImportStart.Fail(badTitle);
+        }
+
+        var hint = string.IsNullOrWhiteSpace(titleHint) ? null : titleHint.Trim();
 
         if (await ai.PhotoImportUnavailableAsync(cancellationToken).ConfigureAwait(false) is { } reason)
         {
@@ -200,7 +209,7 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             kept.Add(webp.Full);
         }
 
-        var parsed = await ai.ParsePhotosAsync(sent, AiPurpose.PhotoImport, cancellationToken).ConfigureAwait(false);
+        var parsed = await ai.ParsePhotosAsync(sent, hint, AiPurpose.PhotoImport, cancellationToken).ConfigureAwait(false);
         if (parsed.Recipe is null)
         {
             return ImportStart.Fail(parsed.Error ?? "The photos could not be read.");
@@ -216,6 +225,11 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             await File.WriteAllBytesAsync(Path.Combine(folder, PhotoFile(i, "webp")), kept[i], cancellationToken).ConfigureAwait(false);
         }
 
+        if (hint is not null)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, TitleHintFile), hint, cancellationToken).ConfigureAwait(false);
+        }
+
         var candidates = await DuplicateCandidatesAsync([recipe], cancellationToken).ConfigureAwait(false);
         var duplicate = ImportRules.FindDuplicate(recipe.Title, null, ImportReader.IngredientNames(recipe.Ingredients), candidates);
         var now = clock.GetUtcNow();
@@ -227,7 +241,7 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             Status = ImportStatus.Review,
             RawPath = batchId + "/" + PhotoFile(0, "jpg"),
             ParsedJson = JsonSerializer.Serialize(recipe, Json),
-            WarningsJson = JsonSerializer.Serialize(await WarningsAsync(recipe, cancellationToken).ConfigureAwait(false), Json),
+            WarningsJson = JsonSerializer.Serialize(await WarningsAsync(recipe, cancellationToken, photo: true).ConfigureAwait(false), Json),
             DuplicateOfRecipeId = duplicate?.RecipeId,
             CreatedById = userId,
             CreatedAt = now,
@@ -270,6 +284,9 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
         var path = Path.Combine(data.ImportsDirectory, job.BatchId, kept.All[index]);
         return File.Exists(path) ? path : null;
     }
+
+    /// <summary>BR-143: the recipe title typed for a photo import, kept beside the photos for re-parse.</summary>
+    private const string TitleHintFile = "title-hint.txt";
 
     private static string PhotoFile(int index, string extension) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"photo-{index}.{extension}");
@@ -524,7 +541,9 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
                 return "The photos of this import are no longer kept (30 days).";
             }
 
-            parsed = await ai.ParsePhotosAsync(photos, AiPurpose.Reparse, cancellationToken).ConfigureAwait(false);
+            var hintPath = Path.Combine(data.ImportsDirectory, job.BatchId, TitleHintFile);
+            var hint = File.Exists(hintPath) ? await File.ReadAllTextAsync(hintPath, cancellationToken).ConfigureAwait(false) : null;
+            parsed = await ai.ParsePhotosAsync(photos, hint, AiPurpose.Reparse, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -560,7 +579,8 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
             ZipImages = before.ZipImages,
         };
         job.ParsedJson = JsonSerializer.Serialize(recipe, Json);
-        job.WarningsJson = JsonSerializer.Serialize(await WarningsAsync(recipe, cancellationToken).ConfigureAwait(false), Json);
+        job.WarningsJson = JsonSerializer.Serialize(
+            await WarningsAsync(recipe, cancellationToken, photo: job.SourceKind == ImportSourceKind.Photo).ConfigureAwait(false), Json);
         job.ParsedByAi = true;
         job.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -571,13 +591,19 @@ public sealed class ImportService(AppDbContext db, DataOptions data, ImportOptio
     /// FR-IMP-06 warnings, plus FR-IMP-11's second opinion: one worker call per imported recipe. When the worker is off,
     /// missing or fails, the review has the v1 warnings only (BR-119); the imported text is never changed.
     /// </summary>
-    private async Task<IReadOnlyList<ImportWarning>> WarningsAsync(ImportedRecipe recipe, CancellationToken ct)
+    private async Task<IReadOnlyList<ImportWarning>> WarningsAsync(ImportedRecipe recipe, CancellationToken ct, bool photo = false)
     {
         var warnings = ImportReader.Warnings(recipe).ToList();
 
         // BR-129: what the model could not read in a photo is listed for the Editor to fix.
         warnings.AddRange(new[] { recipe.Title, recipe.Ingredients, recipe.Steps, recipe.Notes }
             .SelectMany(PhotoImportRules.UnclearLines).Select(l => new ImportWarning(PhotoImportRules.UnclearWarning, l)));
+
+        // BR-144: handwriting the model kept in the notes; the Editor checks the amounts against the photo.
+        if (photo)
+        {
+            warnings.AddRange(PhotoImportRules.HandwrittenLines(recipe.Notes).Select(l => new ImportWarning(PhotoImportRules.HandwrittenWarning, l)));
+        }
         var parses = ImportReader.IngredientParses(recipe.Ingredients);
         if (parses.Count == 0)
         {
